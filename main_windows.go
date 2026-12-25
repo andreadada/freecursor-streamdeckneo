@@ -7,6 +7,7 @@ import (
  "encoding/json"
  "flag"
  "fmt"
+ "log"
  "os"
  "runtime"
  "time"
@@ -35,6 +36,7 @@ type app struct{
  keys [5]hotkey
  actions map[string]*keyContext
  timer uintptr
+ rawAvailable bool
  settingsLoaded bool
  holdDown bool
  unlockUntil time.Time
@@ -49,13 +51,14 @@ func(a *app)emit(name,context string,payload any){
 }
 func(a *app)report(context string,err error){
  if err==nil{return}
+ log.Print(err)
  a.emit("logMessage","",map[string]string{"message":err.Error()})
  if context!=""{a.emit("showAlert",context,nil)}
 }
-func registerKeys(keys [5]hotkey)([5]hotkey,error){
+func registerKeys(keys [5]hotkey,rawAvailable bool)([5]hotkey,error){
  var installed [5]hotkey
  for i,h:=range keys{
-  if i==1{installed[i]=h;continue}
+  if i==1&&(rawAvailable||h.key==0){installed[i]=h;continue}
   if h.key==0{continue}
   r,_,err:=registerHotkey.Call(0,uintptr(i+1),h.mods|0x4000,h.key)
   if r==0{return installed,fmt.Errorf("hotkey %d unavailable: %v",i+1,err)}
@@ -63,8 +66,8 @@ func registerKeys(keys [5]hotkey)([5]hotkey,error){
  }
  return installed,nil
 }
-func unregisterKeys(keys [5]hotkey){
- for i,h:=range keys{if i!=1&&h.key!=0{unregisterHotkey.Call(0,uintptr(i+1))}}
+func unregisterKeys(keys [5]hotkey,rawAvailable bool){
+ for i,h:=range keys{if (i!=1||!rawAvailable)&&h.key!=0{unregisterHotkey.Call(0,uintptr(i+1))}}
 }
 func(a *app)applyConfig(cfg settings)error{
  keys,err:=cfg.keys();if err!=nil{return err}
@@ -72,11 +75,11 @@ func(a *app)applyConfig(cfg settings)error{
  a.unlockUntil=time.Time{}
  if a.controller.holds["keyboard"]{if err=a.controller.hold("keyboard",false,time.Now());err!=nil{return err}}
  old:=a.keys
- unregisterKeys(old)
- installed,err:=registerKeys(keys)
+ unregisterKeys(old,a.rawAvailable)
+ installed,err:=registerKeys(keys,a.rawAvailable)
  if err!=nil{
-  unregisterKeys(installed)
-  restored,restoreErr:=registerKeys(old)
+  unregisterKeys(installed,a.rawAvailable)
+  restored,restoreErr:=registerKeys(old,a.rawAvailable)
   a.keys=restored
   if restoreErr!=nil{return fmt.Errorf("%v; previous hotkeys could not all be restored: %v",err,restoreErr)}
   return err
@@ -98,6 +101,7 @@ func(a *app)receiveGlobalSettings(raw json.RawMessage){
  }
  if request.SaveRequest==""{return}
  next,err:=decodeSettings(request.Draft)
+ if err==nil&&!a.rawAvailable{if k,keyErr:=next.keys();keyErr==nil&&k[1].mods!=0&&k[1].key==0{err=fmt.Errorf("Modifier-only Timed unlock is unavailable: Raw Input could not start")}}
  if err==nil{err=a.applyConfig(next)}
  result:=globalSettingsReply(a.config,request.SaveRequest,err)
  a.emit("setGlobalSettings",a.uuid,result)
@@ -167,6 +171,10 @@ func(a *app)onEvent(e event,now time.Time){
   }
  case "keyDown":
   k:=a.actions[e.Context]
+  if k==nil&&(e.Action==cursorAction||e.Action==taskbarAction){
+   // On a profile/device reconnect, a key event may precede willAppear.
+   k=&keyContext{action:e.Action,device:e.Device,mode:modeFor(e.Action,e.Payload.Settings)};a.actions[e.Context]=k
+  }
   if k==nil{return}
   if k.action==cursorAction {
    if k.mode=="hold"{a.report(e.Context,a.controller.hold(e.Context,true,now))}else{a.invoke(1,e.Context,now)}
@@ -190,23 +198,30 @@ func(a *app)onEvent(e event,now time.Time){
 func(a *app)run(registration string)error{
  runtime.LockOSThread()
  defer runtime.UnlockOSThread()
- raw,err:=openRawInput();if err!=nil{return err};defer closeRawInput(raw)
+ raw,rawErr:=openRawInput()
+ a.rawAvailable=rawErr==nil
+ if a.rawAvailable{defer closeRawInput(raw)}
  var m message
  peekMessage.Call(uintptr(unsafe.Pointer(&m)),0,0,0,0)
  thread,_,_:=threadID.Call()
  defer func(){
   if a.timer!=0{killTimer.Call(0,a.timer)}
-  unregisterKeys(a.keys)
+  unregisterKeys(a.keys,a.rawAvailable)
   a.controller.reset()
  }()
  a.send(map[string]string{"event":registration,"uuid":a.uuid})
+ if a.sendError!=nil{return a.sendError}
+ log.Print("Stream Deck registration sent")
+ if rawErr!=nil{a.report("",fmt.Errorf("Raw Input unavailable; standard shortcuts and hardware buttons remain active: %w",rawErr))}
  a.report("",a.applyConfig(defaults()))
  a.emit("getGlobalSettings",a.uuid,nil)
  a.refresh(time.Now())
  events:=make(chan event,64)
+ receiveError:=make(chan error,1)
+ done:=make(chan struct{});defer close(done)
  go func(){
   defer func(){close(events);postMessage.Call(thread,wmSocket,0,0)}()
-  for{e,err:=a.socket.read();if err!=nil{return};events<-e;postMessage.Call(thread,wmSocket,0,0)}
+  for{e,err:=a.socket.read();if err!=nil{receiveError<-err;return};select{case events<-e:case <-done:return};postMessage.Call(thread,wmSocket,0,0)}
  }()
  for a.sendError==nil{
   r,_,e:=getMessage.Call(uintptr(unsafe.Pointer(&m)),0,0,0)
@@ -218,15 +233,15 @@ func(a *app)run(registration string)error{
    drain:
    for{
     select{
-    case ev,ok:=<-events:if !ok{return nil};a.onEvent(ev,now)
+    case ev,ok:=<-events:if !ok{select{case err:=<-receiveError:return err;default:return nil}};a.onEvent(ev,now)
     default:break drain
     }
    }
   case 0x0312:
-   if m.WParam>=1&&m.WParam<=5&&m.WParam!=2&&a.keys[m.WParam-1].key!=0{a.invoke(int(m.WParam),"",now)}
+   if m.WParam>=1&&m.WParam<=5&&(m.WParam!=2||!a.rawAvailable)&&a.keys[m.WParam-1].key!=0{a.invoke(int(m.WParam),"",now)}
   case 0x00ff:
    key,ok:=readRawKeyboard(m.LParam)
-   if ok&&relevantHoldKey(a.keys[1],key.VKey){
+   if a.rawAvailable&&ok&&relevantHoldKey(a.keys[1],key.VKey){
     down:=hotkeyDown(a.keys[1])
     if down!=a.holdDown{a.holdDown=down;if down{a.invoke(2,"",now)}}
    }
@@ -240,24 +255,29 @@ func(a *app)run(registration string)error{
  return a.sendError
 }
 func main(){
+ setupStartupLog()
+ if err:=start();err!=nil{log.Print("FreeCursor stopped: ",err);os.Exit(1)}
+}
+func start()error{
  port:=flag.Int("port",0,"Stream Deck WebSocket port")
  uuid:=flag.String("pluginUUID","","registration UUID")
  register:=flag.String("registerEvent","","registration event")
  flag.String("info","","Stream Deck registration info")
  recoverDesktop:=flag.Bool("recover",false,"release cursor and restore Explorer taskbars")
  flag.Parse()
- h,err:=instanceMutex();if err!=nil{os.Exit(1)}
+ h,err:=instanceMutex();if err!=nil{return err}
  defer closeHandle.Call(h)
- if err:=initDPI();err!=nil{os.Exit(1)}
+ if err:=initDPI();err!=nil{return err}
  d:=nativeDesktop{}
  if *recoverDesktop{
   _=d.clip(nil)
   for b:=range d.bars(){d.show(b,true)}
-  return
+  return nil
  }
- if *port<=0||*port>65535||*uuid==""||*register==""{return}
- s,err:=openSocket(*port);if err!=nil{os.Exit(1)}
+ if *port<=0||*port>65535||*uuid==""||*register==""{return fmt.Errorf("missing Stream Deck launch arguments")}
+ log.Print("FreeCursor 1.0.6 starting")
+ s,err:=connectWithRetry(*port);if err!=nil{return err}
  defer s.close()
  a:=app{socket:s,uuid:*uuid,controller:newController(d),config:defaults(),actions:map[string]*keyContext{}}
- if err=a.run(*register);err!=nil{os.Exit(1)}
+ return a.run(*register)
 }

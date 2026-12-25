@@ -35,3 +35,7 @@ streamdeck pack com.andreadada.freecursor.sdPlugin --output dist
 ```
 
 [Elgato SDK](https://docs.elgato.com/streamdeck/sdk/v1/references/websocket/plugin/) · [ClipCursor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clipcursor)
+
+## Startup troubleshooting
+
+FreeCursor starts with Stream Deck. If the keys stop responding, exit and reopen Stream Deck from the system tray. Diagnostic messages are recorded in `%LOCALAPPDATA%\\FreeCursor\\startup.log` (no keyboard input is recorded). Raw Input failures no longer prevent physical buttons or standard shortcuts from working.

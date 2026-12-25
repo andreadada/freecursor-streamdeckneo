@@ -7,6 +7,8 @@ import (
  "encoding/json"
  "fmt"
  "io"
+ "log"
+ "time"
  "syscall"
 )
 
@@ -26,7 +28,7 @@ func openSocket(port int)(s *socket,err error){
  if err!=nil{return nil,err}
  original:=s
  defer func(){if err!=nil{original.close()}}()
- if _,err=http("WinHttpSetTimeouts",s.session,5000,5000,5000,0);err!=nil{return nil,err}
+ if _,err=http("WinHttpSetTimeouts",s.session,5000,5000,5000,5000);err!=nil{return nil,err}
  s.connect,err=http("WinHttpConnect",s.session,uintptr(unsafe.Pointer(wide("127.0.0.1"))),uintptr(port),0)
  if err!=nil{return nil,err}
  req,err:=http("WinHttpOpenRequest",s.connect,uintptr(unsafe.Pointer(wide("GET"))),uintptr(unsafe.Pointer(wide("/"))),0,0,0,0)
@@ -35,9 +37,22 @@ func openSocket(port int)(s *socket,err error){
  if _,err=http("WinHttpSetOption",req,114,0,0);err!=nil{return nil,err}
  if _,err=http("WinHttpSendRequest",req,0,0,0,0,0,0);err!=nil{return nil,err}
  if _,err=http("WinHttpReceiveResponse",req,0);err!=nil{return nil,err}
+ // Bound the handshake, then allow an idle WebSocket to wait indefinitely.
+ if _,err=http("WinHttpSetTimeouts",req,5000,5000,5000,0);err!=nil{return nil,err}
  s.ws,err=http("WinHttpWebSocketCompleteUpgrade",req,0)
  if err!=nil{return nil,err}
  return s,nil
+}
+func connectWithRetry(port int)(*socket,error){
+ var err error
+ for attempt:=0;attempt<5;attempt++{
+  var s *socket
+  s,err=openSocket(port)
+  if err==nil{return s,nil}
+  log.Printf("Stream Deck connection attempt %d failed: %v",attempt+1,err)
+  if attempt<4{time.Sleep(time.Duration(attempt+1)*500*time.Millisecond)}
+ }
+ return nil,fmt.Errorf("could not connect to Stream Deck: %w",err)
 }
 func(s *socket)close(){closeHTTP(s.ws);closeHTTP(s.connect);closeHTTP(s.session)}
 func(s *socket)send(v any)error{
@@ -57,6 +72,10 @@ func(s *socket)read()(event,error){
   if kind!=2 && kind!=3{return event{},fmt.Errorf("unexpected WebSocket message type %d",kind)}
   if n>uint32(len(buf)) || len(data)+int(n)>1024*1024{return event{},fmt.Errorf("oversized message")}
   data=append(data,buf[:n]...)
-  if kind==2{var e event;err:=json.Unmarshal(data,&e);return e,err}
+  if kind==2{
+   var e event
+   if err:=json.Unmarshal(data,&e);err!=nil{log.Print("Ignored malformed Stream Deck event");data=nil;continue}
+   return e,nil
+  }
  }
 }
