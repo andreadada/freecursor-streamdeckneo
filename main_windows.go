@@ -41,6 +41,9 @@ type app struct{
  holdDown bool
  unlockUntil time.Time
  focus focusProbe
+ desktop desktopStatus
+ statusProbeAt time.Time
+ statusProbes int
  sendError error
 }
 func(a *app)send(v any){if a.sendError==nil {a.sendError=a.socket.send(v)}}
@@ -117,17 +120,23 @@ func modeFor(action string,raw json.RawMessage)string{
  if action==taskbarAction&&s.Mode=="flash"{return "flash"}
  return "toggle"
 }
-// Keep the timer alive only while a lock, deadline or animation needs it.
+// Sample desktop state after window events or explicit actions. Do not query
+// window state for every raw keyboard message.
+func(a *app)updateDesktop(now time.Time, probe bool){
+ next:= (nativeDesktop{}).status()
+ if next!=a.desktop{log.Printf("Desktop status: fullscreen=%t exclusiveD3D=%t confined=%t",next.fullscreen,next.exclusiveHint,next.confined)}
+ a.desktop=next
+ if probe{a.statusProbes=2;a.statusProbeAt=now.Add(50*time.Millisecond)}
+}
+
+// Keep the timer alive only while a lock, deadline, diagnostic sample or animation needs it.
 // Keyboard input is handled separately by Windows messages.
 func(a *app)refresh(now time.Time){
- active:=!a.unlockUntil.IsZero()||a.controller.wantLock()||a.controller.owned!=nil||!a.controller.flashUntil.IsZero()
+ active:=!a.unlockUntil.IsZero()||a.controller.wantLock()||a.controller.owned!=nil||!a.controller.flashUntil.IsZero()||!a.statusProbeAt.IsZero()
  for id,k:=range a.actions {
   action,state:="cursor","pass"
   if k.action==cursorAction {
-   if a.controller.wantLock(){
-    state="lock"
-    if a.controller.owned==nil{state="pending"}
-   }
+   state=a.desktop.cursorState(a.controller.wantLock(),a.controller.owned!=nil)
   }else{
    action,state="taskbar","visible"
    if len(a.controller.hidden)>0{state="hidden"}
@@ -137,10 +146,12 @@ func(a *app)refresh(now time.Time){
   phase:=int(now.Sub(k.since)/(70*time.Millisecond))
   if phase>3{phase=3}
   if phase<3{active=true}
-  frame:=fmt.Sprintf("%s:%s:%d",action,state,phase)
+  full:=action=="cursor"&&a.desktop.fullscreen
+  d3d:=full&&a.desktop.exclusiveHint
+  frame:=fmt.Sprintf("%s:%s:%d:%t:%t",action,state,phase,full,d3d)
   if k.last!=frame{
    k.last=frame
-   a.emit("setImage",id,map[string]any{"image":icon(action,state,phase),"target":0})
+   a.emit("setImage",id,map[string]any{"image":desktopIcon(action,state,phase,full,d3d),"target":0})
   }
  }
  if active&&a.timer==0{
@@ -158,13 +169,14 @@ func(a *app)invoke(index int,context string,now time.Time){
    fresh:=a.unlockUntil.IsZero()
    a.unlockUntil=now.Add(time.Duration(a.config.UnlockSeconds*float64(time.Second)))
    err=a.controller.hold("keyboard",true,now)
-   if err==nil&&fresh&&a.config.FocusHandoff{a.focus.begin(nativeDesktop{},now)}
+   if err==nil&&fresh&&a.config.FocusHandoff{a.focus.begin(nativeDesktop{},now);if a.focus.origin==0{log.Print("Focus handoff skipped: primary fullscreen window not detected")}}
   }
  case 3:err=a.controller.toggleBars()
  case 4:err=a.controller.flash(now,time.Duration(a.config.FlashSeconds*float64(time.Second)))
  case 5:a.unlockUntil=time.Time{};a.focus.cancel();err=a.controller.reset()
  }
  a.report(context,err)
+ if index==1||index==2||index==5{a.updateDesktop(now,true)}
 }
 func(a *app)onEvent(e event,now time.Time){
  switch e.Event{
@@ -215,6 +227,9 @@ func(a *app)run(registration string)error{
  var m message
  peekMessage.Call(uintptr(unsafe.Pointer(&m)),0,0,0,0)
  thread,_,_:=threadID.Call()
+ var watch desktopWatch
+ defer watch.close()
+ if err:=watch.start(thread);err!=nil{log.Print(err)}
  defer func(){
   if a.timer!=0{killTimer.Call(0,a.timer)}
   unregisterKeys(a.keys,a.rawAvailable)
@@ -226,6 +241,7 @@ func(a *app)run(registration string)error{
  if rawErr!=nil{a.report("",fmt.Errorf("Raw Input unavailable; standard shortcuts and hardware buttons remain active: %w",rawErr))}
  a.report("",a.applyConfig(defaults()))
  a.emit("getGlobalSettings",a.uuid,nil)
+ a.updateDesktop(time.Now(),false)
  a.refresh(time.Now())
  // Network reads run off-thread. The message loop remains the sole owner
  // of the controller, action contexts and hotkey configuration.
@@ -242,11 +258,15 @@ func(a *app)run(registration string)error{
   if r==0{return nil}
   now:=time.Now()
   switch m.Message{
+  case wmDesktop:
+   watch.queued=false
+   if err:=watch.rebind();err!=nil{log.Print(err)}
+   a.updateDesktop(now,false)
   case wmSocket:
    drain:
    for{
     select{
-    case ev,ok:=<-events:if !ok{select{case err:=<-receiveError:return err;default:return nil}};a.onEvent(ev,now)
+    case ev,ok:=<-events:if !ok{select{case err:=<-receiveError:return err;default:return nil}};a.onEvent(ev,now);switch ev.Event{case "keyDown","keyUp","willDisappear","deviceDidDisconnect","systemDidWakeUp","didReceiveSettings":a.updateDesktop(now,true);case "willAppear":a.updateDesktop(now,false)}
     default:break drain
     }
    }
@@ -260,9 +280,13 @@ func(a *app)run(registration string)error{
    }
    user32.NewProc("DefWindowProcW").Call(m.Hwnd,uintptr(m.Message),m.WParam,m.LParam)
   case 0x0113:
-   if !a.unlockUntil.IsZero()&&!now.Before(a.unlockUntil){a.unlockUntil=time.Time{};a.focus.cancel();a.report("",a.controller.hold("keyboard",false,now))}
-   if !a.unlockUntil.IsZero()&&a.config.FocusHandoff{attempt,err:=a.focus.check(nativeDesktop{},now);if attempt&&err==nil{log.Print("Requested fullscreen focus handoff to secondary display")};a.report("",err)}
+   if !a.unlockUntil.IsZero()&&!now.Before(a.unlockUntil){a.unlockUntil=time.Time{};a.focus.cancel();a.report("",a.controller.hold("keyboard",false,now));a.updateDesktop(now,true)}
+   if !a.unlockUntil.IsZero()&&a.config.FocusHandoff{pending:=a.focus.origin!=0;attempt,err:=a.focus.check(nativeDesktop{},now);if attempt&&err==nil{log.Print("Requested fullscreen focus handoff to secondary display")};if pending&&a.focus.origin==0&&!attempt&&err==nil{log.Print("Focus handoff skipped: clip cleared or foreground changed")};a.report("",err)}
    a.report("",a.controller.tick(now))
+   if !a.statusProbeAt.IsZero()&&!now.Before(a.statusProbeAt){
+    a.updateDesktop(now,false);a.statusProbes--
+    if a.statusProbes>0{a.statusProbeAt=now.Add(150*time.Millisecond)}else{a.statusProbeAt=time.Time{}}
+   }
   }
   a.refresh(now)
  }
@@ -289,7 +313,7 @@ func start()error{
   return nil
  }
  if *port<=0||*port>65535||*uuid==""||*register==""{return fmt.Errorf("missing Stream Deck launch arguments")}
- log.Print("FreeCursor 1.0.7 starting")
+ log.Print("FreeCursor 1.0.8 starting")
  s,err:=connectWithRetry(*port);if err!=nil{return err}
  defer s.close()
  a:=app{socket:s,uuid:*uuid,controller:newController(d),config:defaults(),actions:map[string]*keyContext{}}

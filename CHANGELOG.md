@@ -4,6 +4,12 @@
 
 - Expanded setup, architecture, troubleshooting and regression-testing documentation.
 
+## 1.0.8
+
+- Display fullscreen status and remaining cursor confinement on the Cursor Lock key.
+- Observe foreground and window location events without a new idle polling loop.
+- Add bounded post-unlock status checks and focus handoff diagnostic messages.
+
 ## 1.0.7
 
 - Add a physical Timed unlock mode.

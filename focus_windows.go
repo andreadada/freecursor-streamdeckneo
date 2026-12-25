@@ -35,14 +35,10 @@ func (d nativeDesktop) fullscreenPrimary(h uintptr) bool {
 	if err != nil || primary == full {
 		return false
 	}
-	r, ok := windowRect(h)
-	if !ok {
-		return false
-	}
-	// DPI-aware bounds; a fullscreen surface covers its monitor.
-	// This is a geometric test, not a detection of a particular game.
-	return r.Left <= primary.Left && r.Top <= primary.Top &&
-		r.Right >= primary.Right && r.Bottom >= primary.Bottom
+	m, _, _ := monitorPoint.Call(0, 1)
+	if windowCoversMonitor(h,m) { return true }
+	foregroundMonitor, _, _ := monitorWindow.Call(h,0)
+	return foregroundMonitor == m && d.status().exclusiveHint
 }
 
 func (d nativeDesktop) handoffToSecondary(origin uintptr) error {

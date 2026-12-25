@@ -42,6 +42,10 @@ Recovery clears the current cursor clip and requests that all Explorer taskbars 
 
 If the button changes state but the cursor stays confined, the foreground application may have its own restriction. Prefer borderless mode. The optional Fullscreen focus handoff setting attempts to activate a visible app on another monitor once after timed unlock, without overriding its clipping rectangle. Windows may refuse or the fullscreen app may minimize. Keep an ordinary visible window on the secondary monitor for this test. If the handoff does not work, check the diagnostic log and use Alt+Tab manually. There is no automatic foreground restoration.
 
+## Fullscreen indicator and logs
+
+The Cursor Lock key shows FULL for a fullscreen-sized client area and D3D if the shell reports exclusive Direct3D fullscreen. A CLIP label indicates that the last status sample still found a restricted rectangle despite FreeCursor requesting no lock. Compare these labels in windowed, borderless and fullscreen modes. If the optional focus handoff fails, inspect the startup log for `Focus handoff` or `fullscreen focus handoff` messages and nearby `Desktop status` entries. Do not treat FULL as a guarantee of exclusive fullscreen.
+
 ## Known limitations
 
 - Cursor lock targets the primary monitor, not an arbitrary display.

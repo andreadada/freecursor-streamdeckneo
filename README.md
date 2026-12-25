@@ -62,6 +62,10 @@ Unlock and flash durations can be set between 0.1 and 30 seconds. Settings are s
 
 Enable **Fullscreen focus handoff** in the property inspector to try a normal Windows focus transfer when a fullscreen app keeps the cursor confined after timed unlock. FreeCursor attempts it once, targeting an already visible application on another monitor. This is disabled by default; Windows can refuse activation, and exclusive fullscreen games may minimize. The plugin does not automatically focus the original application again. Borderless mode remains preferable for uninterrupted display.
 
+### Fullscreen indicator
+
+The Cursor Lock key displays **FULL** when the foreground window's client area covers its monitor (including borderless fullscreen), or **D3D** when the Windows shell reports exclusive Direct3D fullscreen. These are best-effort desktop signals, not game identification. **CLIP** means the latest desktop sample still found a restricted cursor even though FreeCursor does not request a lock. Status is refreshed on window notifications and explicit cursor actions, with two bounded follow-up samples. The indicator does not remove another application's restriction.
+
 ## Troubleshooting
 
 If neither the hardware keys nor the shortcuts work, exit Stream Deck completely from the notification area and reopen it. FreeCursor writes startup and error messages to:
