@@ -2,6 +2,7 @@ package main
 
 import (
  "fmt"
+ "encoding/json"
  "strconv"
  "strings"
  "math"
@@ -51,4 +52,34 @@ func(s settings)keys()([5]hotkey,error){
  if math.IsNaN(s.UnlockSeconds)||math.IsInf(s.UnlockSeconds,0)||s.UnlockSeconds<0.1||s.UnlockSeconds>30{return keys,fmt.Errorf("unlock duration must be 0.1–30 seconds")}
  if math.IsNaN(s.FlashSeconds)||math.IsInf(s.FlashSeconds,0)||s.FlashSeconds<0.1||s.FlashSeconds>30{return keys,fmt.Errorf("flash duration must be 0.1–30 seconds")}
  return keys,nil
+}
+
+// Global settings protocol: the root is the last accepted configuration, a
+// draft is a request from the inspector, and saveAck confirms its outcome.
+type globalSettingsRequest struct {
+ SaveRequest string `json:"saveRequest"`
+ SaveAck string `json:"saveAck"`
+ Draft json.RawMessage `json:"draft"`
+}
+type globalSettingsResponse struct {
+ settings
+ SaveAck string `json:"saveAck"`
+ SaveError string `json:"saveError,omitempty"`
+}
+func decodeSettings(raw json.RawMessage)(settings,error){
+ cfg:=defaults()
+ if len(raw)==0||strings.TrimSpace(string(raw))=="null"{return cfg,fmt.Errorf("missing settings")}
+ err:=json.Unmarshal(raw,&cfg)
+ return cfg,err
+}
+func decodeGlobalSettings(raw json.RawMessage)(settings,globalSettingsRequest,error){
+ cfg,err:=decodeSettings(raw)
+ var req globalSettingsRequest
+ if err==nil{err=json.Unmarshal(raw,&req)}
+ return cfg,req,err
+}
+func globalSettingsReply(cfg settings,id string,err error)globalSettingsResponse{
+ response:=globalSettingsResponse{settings:cfg,SaveAck:id}
+ if err!=nil{response.SaveError=err.Error()}
+ return response
 }

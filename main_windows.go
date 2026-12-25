@@ -35,6 +35,7 @@ type app struct{
  keys [5]hotkey
  actions map[string]*keyContext
  timer uintptr
+ settingsLoaded bool
  holdDown bool
  unlockUntil time.Time
  sendError error
@@ -82,6 +83,25 @@ func(a *app)applyConfig(cfg settings)error{
  }
  a.keys=installed;a.config=cfg;a.holdDown=hotkeyDown(keys[1])
  return nil
+}
+// Stream Deck stores the draft alongside the last confirmed settings. A draft
+// is only promoted after parsing and installing its shortcuts successfully.
+func(a *app)receiveGlobalSettings(raw json.RawMessage){
+ if len(raw)==0{return}
+ cfg,request,err:=decodeGlobalSettings(raw)
+ if err!=nil{a.report("",err);return}
+ // Own confirmation events must not re-install an older configuration.
+ if a.settingsLoaded&&request.SaveRequest==""&&request.SaveAck!=""{return}
+ if !a.settingsLoaded||request.SaveRequest==""{
+  a.settingsLoaded=true
+  a.report("",a.applyConfig(cfg))
+ }
+ if request.SaveRequest==""{return}
+ next,err:=decodeSettings(request.Draft)
+ if err==nil{err=a.applyConfig(next)}
+ result:=globalSettingsReply(a.config,request.SaveRequest,err)
+ a.emit("setGlobalSettings",a.uuid,result)
+ if err!=nil{a.report("",err)}
 }
 func modeFor(action string,raw json.RawMessage)string{
  var s struct{Mode string `json:"mode"`}
@@ -154,10 +174,7 @@ func(a *app)onEvent(e event,now time.Time){
  case "keyUp":
   if a.controller.holds[e.Context]{a.report(e.Context,a.controller.hold(e.Context,false,now))}
  case "didReceiveGlobalSettings":
-  if len(e.Payload.Settings)>0&&string(e.Payload.Settings)!="{}"{
-   cfg:=defaults()
-   if err:=json.Unmarshal(e.Payload.Settings,&cfg);err!=nil{a.report("",err)}else{a.report("",a.applyConfig(cfg))}
-  }
+  a.receiveGlobalSettings(e.Payload.Settings)
  case "sendToPlugin":
   if len(e.Payload.Global)>0{
    cfg:=defaults()
@@ -165,7 +182,7 @@ func(a *app)onEvent(e event,now time.Time){
    if err==nil{err=a.applyConfig(cfg)}
    status:="Saved"
    if err!=nil{status=err.Error();a.report(e.Context,err)}else{a.emit("setGlobalSettings",a.uuid,cfg)}
-   a.emit("sendToPropertyInspector",e.Context,map[string]string{"status":status})
+   a.send(map[string]any{"event":"sendToPropertyInspector","action":e.Action,"context":e.Context,"payload":map[string]string{"status":status}})
   }
  case "systemDidWakeUp":a.unlockUntil=time.Time{};a.report("",a.controller.reset())
  }

@@ -18,6 +18,7 @@ jobs:
         with:
           node-version: '22'
       - run: go test ./...
+      - run: node --test tests/settings-ui.test.cjs
       - name: Build native Windows plugin
         shell: pwsh
         run: |
