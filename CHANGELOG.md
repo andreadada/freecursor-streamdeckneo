@@ -1,0 +1,40 @@
+# Changelog
+
+## Unreleased
+
+- Expanded setup, architecture, troubleshooting and regression-testing documentation.
+
+## 1.0.6
+
+- Retry the initial Stream Deck connection.
+- Record startup and communication failures in a local diagnostic log.
+- Keep physical key actions and standard hotkeys available if Raw Input cannot start.
+- Handle malformed incoming JSON without ending the connection.
+- Recover missing action contexts on physical key events.
+
+## 1.0.5
+
+- Save global shortcut and duration changes automatically.
+- Confirm settings changes from the plugin and restore accepted values when a draft fails.
+
+## 1.0.4
+
+- Replace keyboard hold with a configurable timed unlock. A single shortcut press starts the interval; another press extends it.
+
+## 1.0.3
+
+- Use event-driven Windows Raw Input for the cursor shortcut instead of periodic keyboard scanning.
+
+## 1.0.2
+
+- Record shortcuts directly in the property inspector.
+- Support modifier-only combinations for the cursor shortcut.
+
+## 1.0.1
+
+- Preserve lock intent when Windows temporarily removes the clipping rectangle.
+
+## 1.0.0
+
+- Replace the Python helper with a native Windows Stream Deck plugin.
+- Add cursor and taskbar actions, a property inspector and automated packaging.

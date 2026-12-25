@@ -109,6 +109,8 @@ func hotkeyDown(h hotkey)bool{
 }
 
 type rawDevice struct{Page,Usage uint16; Flags uint32; Target uintptr}
+// A message-only window receives keyboard events even when Stream Deck
+// is not focused. Raw Input does not install a keyboard hook.
 func openRawInput()(uintptr,error){
  h,_,e:=user32.NewProc("CreateWindowExW").Call(0,uintptr(unsafe.Pointer(wide("STATIC"))),0,0,0,0,0,0,^uintptr(2),0,0,0)
  if h==0{return 0,fmt.Errorf("raw input window: %v",e)}

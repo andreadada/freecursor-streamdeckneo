@@ -114,6 +114,8 @@ func modeFor(action string,raw json.RawMessage)string{
  if action==taskbarAction&&s.Mode=="flash"{return "flash"}
  return "toggle"
 }
+// Keep the timer alive only while a lock, deadline or animation needs it.
+// Keyboard input is handled separately by Windows messages.
 func(a *app)refresh(now time.Time){
  active:=!a.unlockUntil.IsZero()||a.controller.wantLock()||a.controller.owned!=nil||!a.controller.flashUntil.IsZero()
  for id,k:=range a.actions {
@@ -148,6 +150,7 @@ func(a *app)invoke(index int,context string,now time.Time){
  case 1:
   a.unlockUntil=time.Time{};delete(a.controller.holds,"keyboard");err=a.controller.toggle(now)
  case 2:
+  // Reset the deadline on each press. The key does not need to stay down.
   if a.controller.base {a.unlockUntil=now.Add(time.Duration(a.config.UnlockSeconds*float64(time.Second)));err=a.controller.hold("keyboard",true,now)}
  case 3:err=a.controller.toggleBars()
  case 4:err=a.controller.flash(now,time.Duration(a.config.FlashSeconds*float64(time.Second)))
@@ -216,6 +219,8 @@ func(a *app)run(registration string)error{
  a.report("",a.applyConfig(defaults()))
  a.emit("getGlobalSettings",a.uuid,nil)
  a.refresh(time.Now())
+ // Network reads run off-thread. The message loop remains the sole owner
+ // of the controller, action contexts and hotkey configuration.
  events:=make(chan event,64)
  receiveError:=make(chan error,1)
  done:=make(chan struct{});defer close(done)

@@ -15,6 +15,8 @@ type desktop interface {
  show(bar, bool) bool
 }
 
+// base is the requested lock state; owned tracks the clipping rectangle we applied.
+// A temporary hold changes the effective state without overwriting base.
 type controller struct {
  desk desktop
  base bool
@@ -31,6 +33,8 @@ func newController(d desktop) *controller {
 func (c *controller) wantLock() bool {
  return c.base != (len(c.holds)>0)
 }
+// Release only a rectangle that still matches the one we applied. Win32 does not
+// identify the owner of the current clipping rectangle.
 func (c *controller) releaseCursor() error {
  if c.owned == nil { return nil }
  current, err:=c.desk.clipRect()
@@ -64,6 +68,8 @@ func (c *controller) syncCursor(now time.Time) (err error) {
  if err!=nil{return err}
  current,err:=c.desk.clipRect()
  if err!=nil{return err}
+ // Another application appears to be confining the cursor. Keep our intent
+ // and try again later instead of replacing its clip.
  if current!=full {
   c.retryAfter=now.Add(250*time.Millisecond)
   return nil
@@ -85,6 +91,7 @@ func (c *controller) hold(id string, down bool, now time.Time) error {
  c.retryAfter=time.Time{}
  return c.syncCursor(now)
 }
+// Explorer may restart or replace its windows while the plugin is running.
 func (c *controller) pruneBars() {
  bars:=c.desk.bars()
  for b:=range c.hidden { if _,ok:=bars[b];!ok { delete(c.hidden,b) } }

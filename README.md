@@ -1,41 +1,97 @@
-# FreeCursor · Stream Deck Neo
+# FreeCursor
 
-Native Windows 11 Stream Deck plugin. One hidden executable, no Python, Node.js runtime, terminal or separate tray utility. Stream Deck manages its lifecycle.
+<img src="com.andreadada.freecursor.sdPlugin/imgs/plugin.png" width="72" alt="FreeCursor icon">
 
-## Install
+[![Windows build](https://github.com/andreadada/freecursor-streamdeckneo/actions/workflows/build.yml/badge.svg)](https://github.com/andreadada/freecursor-streamdeckneo/actions/workflows/build.yml)
 
-1. Download **FreeCursor-Windows** from the latest successful [build](https://github.com/andreadada/freecursor-streamdeckneo/actions/workflows/build.yml).
-2. Extract the artifact and double-click the `.streamDeckPlugin` file.
-3. Add **FreeCursor → Cursor Lock** or **Taskbar** to a key. Choose Toggle, Hold or Flash in the property inspector.
+A Stream Deck plugin for keeping the mouse on your primary monitor and controlling the Windows taskbar.
 
-**LOCK** shows a bright solid monitor; **PASS** is dimmed and dashed. Toggle persists across normal clicks and focus changes. If another application confines the cursor, LOCK turns amber and resumes automatically when that application releases it. Icons pulse briefly when their state changes.
+FreeCursor runs as a native Go executable managed by Stream Deck. There is no separate tray application or Python or Node.js runtime to install.
 
-| Keyboard shortcut (editable in Stream Deck) | Action |
+## Installation
+
+- Windows 10/11, x64 (Windows 11 is the main target; Windows 10 compatibility needs further testing).
+- Stream Deck software 6.6 or newer.
+- A Stream Deck with keypad buttons.
+
+1. Open the latest successful [Windows build](https://github.com/andreadada/freecursor-streamdeckneo/actions/workflows/build.yml).
+2. Download the `FreeCursor-Windows` artifact and extract it.
+3. Double-click the `.streamDeckPlugin` installer.
+4. Drag **FreeCursor → Cursor Lock** or **Taskbar** onto a key.
+
+The GitHub Actions artifact may require a GitHub login and is not a permanent release archive.
+
+## Actions
+
+| Cursor Lock | Taskbar |
+| :---: | :---: |
+| <img src="com.andreadada.freecursor.sdPlugin/imgs/cursor-pass.svg" width="84" alt="Cursor pass icon"> | <img src="com.andreadada.freecursor.sdPlugin/imgs/taskbar-visible.svg" width="84" alt="Taskbar visible icon"> |
+| Restrict the cursor to the primary display. | Hide or reveal Explorer taskbars. |
+
+Each key has its own mode in the Stream Deck property inspector.
+
+| Action | Mode | Behaviour |
+| --- | --- | --- |
+| Cursor Lock | Toggle | Switch between locked and unrestricted cursor movement. |
+| Cursor Lock | Hold | Invert the current lock while the physical key is held. |
+| Taskbar | Toggle | Hide visible Explorer taskbars or restore those hidden by FreeCursor. |
+| Taskbar | Flash | Temporarily reveal taskbars already hidden by FreeCursor. |
+
+A solid cyan monitor indicates **LOCK**; a dimmed, dashed monitor indicates **PASS**. An amber lock indicates that the lock has been requested but FreeCursor is waiting for another application to release its cursor restriction.
+
+### Keyboard shortcuts
+
+Shortcuts are shared by all FreeCursor buttons.
+
+| Action | Default shortcut |
 | --- | --- |
-| Ctrl + Shift + F9 | Cursor toggle |
-| Ctrl + Shift + F10 | Timed unlock (default 3 seconds, press again to extend) |
-| Ctrl + Shift + F11 | Taskbar toggle |
-| Ctrl + Shift + F8 | Taskbar flash |
-| Ctrl + Shift + F7 | Restore everything |
+| Toggle cursor lock | `Ctrl + Shift + F9` |
+| Timed unlock | `Ctrl + Shift + F10` |
+| Toggle taskbar | `Ctrl + Shift + F11` |
+| Flash taskbar | `Ctrl + Shift + F8` |
+| Restore everything | `Ctrl + Shift + F7` |
 
-Shortcut and duration changes save automatically through Stream Deck global settings. Invalid or unavailable shortcuts restore the last accepted settings. Leave any hotkey blank to disable it. The physical Stream Deck buttons remain available. Timed unlock uses Windows Raw Input events, with no periodic keyboard polling. No keyboard injection, hooks, administrator access or Explorer restart. Taskbar hiding is best-effort on Windows 11. Anti-cheat compatibility is not guaranteed; follow game rules.
+Click a shortcut field in Stream Deck and press the desired combination. Backspace clears it; Escape cancels the recording. Timed unlock also accepts two or more modifier keys alone, such as Ctrl + Alt.
 
-Exit Stream Deck to stop the plugin. Use **Restore everything** before uninstalling or force-stopping it. If needed, stop the plugin and run its executable with `--recover` to release the cursor and show all Explorer taskbars.
+**Timed unlock is not a hold action.** If the cursor is locked, pressing the shortcut once releases it for the configured duration (three seconds by default). Pressing it again extends the interval. The physical Hold mode still requires holding the Stream Deck key.
 
-## Build
+Unlock and flash durations can be set between 0.1 and 30 seconds. Settings are saved automatically; if a shortcut is rejected, the inspector reports the error and restores the last accepted values.
 
-Windows x64, Go 1.22+, Node.js only for the packaging CLI:
+## Troubleshooting
+
+If neither the hardware keys nor the shortcuts work, exit Stream Deck completely from the notification area and reopen it. FreeCursor writes startup and error messages to:
+
+```text
+%LOCALAPPDATA%\FreeCursor\startup.log
+```
+
+Include the log when reporting a problem. FreeCursor does not record keyboard input. Read the [troubleshooting guide](docs/troubleshooting.md) for recovery steps and known limitations.
+
+## Development
+
+Builds use Go 1.22 or later. Node.js is needed only for the UI tests and Elgato packaging CLI.
 
 ```powershell
 go test ./...
+node --test tests/settings-ui.test.cjs
+
 New-Item -ItemType Directory -Force com.andreadada.freecursor.sdPlugin/bin | Out-Null
+$env:CGO_ENABLED = "0"
+$env:GOARCH = "amd64"
 go build -trimpath -ldflags="-s -w -H=windowsgui" -o com.andreadada.freecursor.sdPlugin/bin/freecursor.exe .
-npm install -g @elgato/cli
+
+npm install -g @elgato/cli@1.10.7
 streamdeck pack com.andreadada.freecursor.sdPlugin --output dist
 ```
 
-[Elgato SDK](https://docs.elgato.com/streamdeck/sdk/v1/references/websocket/plugin/) · [ClipCursor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clipcursor)
+The [architecture notes](docs/architecture.md) describe the Windows APIs, state machine, settings protocol and timer behaviour. The [testing guide](docs/testing.md) covers automated checks and manual Windows verification.
 
-## Startup troubleshooting
+## Project
 
-FreeCursor starts with Stream Deck. If the keys stop responding, exit and reopen Stream Deck from the system tray. Diagnostic messages are recorded in `%LOCALAPPDATA%\\FreeCursor\\startup.log` (no keyboard input is recorded). Raw Input failures no longer prevent physical buttons or standard shortcuts from working.
+- [Changelog](CHANGELOG.md)
+- [Contributing](CONTRIBUTING.md)
+- [Report an issue](https://github.com/andreadada/freecursor-streamdeckneo/issues)
+
+FreeCursor is an independent project, not affiliated with Elgato. Development has included AI-assisted coding and documentation; automated checks do not replace review and real-device testing.
+
+The repository is publicly readable. No explicit software license has been selected yet.
