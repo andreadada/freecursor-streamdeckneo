@@ -35,6 +35,7 @@ type app struct{
  keys [5]hotkey
  actions map[string]*keyContext
  timer uintptr
+ holdDown bool
  sendError error
 }
 func(a *app)send(v any){if a.sendError==nil {a.sendError=a.socket.send(v)}}
@@ -52,6 +53,7 @@ func(a *app)report(context string,err error){
 func registerKeys(keys [5]hotkey)([5]hotkey,error){
  var installed [5]hotkey
  for i,h:=range keys{
+  if i==1{installed[i]=h;continue}
   if h.key==0{continue}
   r,_,err:=registerHotkey.Call(0,uintptr(i+1),h.mods|0x4000,h.key)
   if r==0{return installed,fmt.Errorf("hotkey %d unavailable: %v",i+1,err)}
@@ -60,7 +62,7 @@ func registerKeys(keys [5]hotkey)([5]hotkey,error){
  return installed,nil
 }
 func unregisterKeys(keys [5]hotkey){
- for i,h:=range keys{if h.key!=0{unregisterHotkey.Call(0,uintptr(i+1))}}
+ for i,h:=range keys{if i!=1&&h.key!=0{unregisterHotkey.Call(0,uintptr(i+1))}}
 }
 func(a *app)applyConfig(cfg settings)error{
  keys,err:=cfg.keys();if err!=nil{return err}
@@ -76,7 +78,7 @@ func(a *app)applyConfig(cfg settings)error{
   if restoreErr!=nil{return fmt.Errorf("%v; previous hotkeys could not all be restored: %v",err,restoreErr)}
   return err
  }
- a.keys=installed;a.config=cfg
+ a.keys=installed;a.config=cfg;a.holdDown=hotkeyDown(keys[1])
  return nil
 }
 func modeFor(action string,raw json.RawMessage)string{
@@ -87,7 +89,7 @@ func modeFor(action string,raw json.RawMessage)string{
  return "toggle"
 }
 func(a *app)refresh(now time.Time){
- active:=a.controller.wantLock()||a.controller.owned!=nil||a.controller.holds["keyboard"]||!a.controller.flashUntil.IsZero()
+ active:=a.keys[1]!=(hotkey{})||a.controller.wantLock()||a.controller.owned!=nil||a.controller.holds["keyboard"]||!a.controller.flashUntil.IsZero()
  for id,k:=range a.actions {
   action,state:="cursor","pass"
   if k.action==cursorAction {
@@ -111,7 +113,7 @@ func(a *app)refresh(now time.Time){
   }
  }
  if active&&a.timer==0{
-  a.timer,_,_=setTimer.Call(0,0,70,0)
+  a.timer,_,_=setTimer.Call(0,0,25,0)
  }else if !active&&a.timer!=0{killTimer.Call(0,a.timer);a.timer=0}
 }
 func(a *app)invoke(index int,context string,now time.Time){
@@ -178,6 +180,7 @@ func(a *app)run(registration string)error{
  a.send(map[string]string{"event":registration,"uuid":a.uuid})
  a.report("",a.applyConfig(defaults()))
  a.emit("getGlobalSettings",a.uuid,nil)
+ a.refresh(time.Now())
  events:=make(chan event,64)
  go func(){
   defer func(){close(events);postMessage.Call(thread,wmSocket,0,0)}()
@@ -198,9 +201,10 @@ func(a *app)run(registration string)error{
     }
    }
   case 0x0312:
-   if m.WParam>=1&&m.WParam<=5&&a.keys[m.WParam-1].key!=0{a.invoke(int(m.WParam),"",now)}
+   if m.WParam>=1&&m.WParam<=5&&m.WParam!=2&&a.keys[m.WParam-1].key!=0{a.invoke(int(m.WParam),"",now)}
   case 0x0113:
-   if a.controller.holds["keyboard"]&&!hotkeyDown(a.keys[1]){a.report("",a.controller.hold("keyboard",false,now))}
+   down:=hotkeyDown(a.keys[1])
+   if down!=a.holdDown{a.holdDown=down;a.report("",a.controller.hold("keyboard",down,now))}
    a.report("",a.controller.tick(now))
   }
   a.refresh(now)

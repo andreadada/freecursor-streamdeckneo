@@ -27,6 +27,9 @@ func parseHotkey(value string)(hotkey,error){
   h.mods|=m
  }
  key:=strings.TrimSpace(parts[len(parts)-1])
+ if m:=map[string]uintptr{"ALT":1,"CTRL":2,"SHIFT":4,"WIN":8}[key];m!=0 {
+  if h.mods&m!=0{return hotkey{},fmt.Errorf("duplicate modifier")};h.mods|=m;return h,nil
+ }
  if len(key)==1 && ((key[0]>='A'&&key[0]<='Z')||(key[0]>='0'&&key[0]<='9')){h.key=uintptr(key[0])
  }else if strings.HasPrefix(key,"F"){
   n,e:=strconv.Atoi(key[1:])
@@ -40,7 +43,8 @@ func(s settings)keys()([5]hotkey,error){
  seen:=map[hotkey]bool{}
  for i,v:=range []string{s.CursorToggle,s.CursorHold,s.TaskbarToggle,s.TaskbarFlash,s.Restore}{
   h,e:=parseHotkey(v);if e!=nil{return keys,e}
-  if h.key!=0&&seen[h]{return keys,fmt.Errorf("duplicate hotkey")}
+  if h.key==0&&h.mods!=0&&i!=1{return keys,fmt.Errorf("modifier-only shortcuts are supported for Cursor hold only")}
+  if h!=(hotkey{})&&seen[h]{return keys,fmt.Errorf("duplicate hotkey")}
   seen[h]=true;keys[i]=h
  }
  if math.IsNaN(s.FlashSeconds)||math.IsInf(s.FlashSeconds,0)||s.FlashSeconds<0.1||s.FlashSeconds>30{return keys,fmt.Errorf("flash duration must be 0.1–30 seconds")}

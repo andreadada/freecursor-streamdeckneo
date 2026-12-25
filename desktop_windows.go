@@ -99,7 +99,8 @@ func(d nativeDesktop)show(b bar,visible bool)bool{
 }
 func keyDown(v uintptr)bool{ r,_,_:=asyncKey.Call(v);return r&0x8000!=0}
 func hotkeyDown(h hotkey)bool{
- if !keyDown(h.key){return false}
+ if h==(hotkey{}){return false}
+ if h.key!=0&&!keyDown(h.key){return false}
  if h.mods&1!=0 && !keyDown(0x12){return false}
  if h.mods&2!=0 && !keyDown(0x11){return false}
  if h.mods&4!=0 && !keyDown(0x10){return false}

@@ -101,6 +101,11 @@ func TestHotkeys(t *testing.T){
  for _,bad:=range []string{"Alt","Ctrl+Ctrl+F9","Ctrl+F12","Ctrl++A"}{if _,err=parseHotkey(bad);err==nil{t.Fatal(bad)}}
  if h,err:=parseHotkey("");err!=nil||h.key!=0{t.Fatal("disabled shortcut failed")}
 }
+func TestModifierHold(t *testing.T){
+ s:=defaults();s.CursorHold="Ctrl+Alt";keys,err:=s.keys();check(t,err)
+ if keys[1]!=(hotkey{3,0}){t.Fatal(keys)}
+ s.CursorToggle="Ctrl+Alt";if _,err=s.keys();err==nil{t.Fatal("modifier-only toggle accepted")}
+}
 func TestIcons(t *testing.T){
  for _,state:=range []string{"pass","lock","pending","visible","hidden","flash"}{
   action:="cursor";if state!="pass"&&state!="lock"&&state!="pending"{action="taskbar"}
