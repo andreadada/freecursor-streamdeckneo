@@ -29,6 +29,7 @@ Test on a Windows machine with at least two displays and a physical Stream Deck.
 | Physical Hold | Lock is inverted while held; release restores the original intent. |
 | Timed unlock | One press releases an active lock for the selected duration; no need to hold. |
 | Repeated timed unlock | The deadline extends from the newest trigger. |
+| Optional focus handoff | With a visible secondary-monitor app, a remaining fullscreen clip triggers one activation request. Normal unlock, manual focus change and cancellation do not. Refused activation is logged. |
 | Modifier-only shortcut | A combination of modifiers triggers timed unlock if Raw Input is available. |
 | Shortcut validation | Duplicate or unavailable hotkeys produce an error; prior settings remain usable where possible. |
 | Automatic saving | Change a shortcut or duration, leave the inspector, reopen it and restart Stream Deck; accepted values persist. |

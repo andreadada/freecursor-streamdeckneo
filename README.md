@@ -34,6 +34,7 @@ Each key has its own mode in the Stream Deck property inspector.
 | --- | --- | --- |
 | Cursor Lock | Toggle | Switch between locked and unrestricted cursor movement. |
 | Cursor Lock | Hold | Invert the current lock while the physical key is held. |
+| Cursor Lock | Timed unlock | Release an active lock for the configured duration with one press. |
 | Taskbar | Toggle | Hide visible Explorer taskbars or restore those hidden by FreeCursor. |
 | Taskbar | Flash | Temporarily reveal taskbars already hidden by FreeCursor. |
 
@@ -56,6 +57,10 @@ Click a shortcut field in Stream Deck and press the desired combination. Backspa
 **Timed unlock is not a hold action.** If the cursor is locked, pressing the shortcut once releases it for the configured duration (three seconds by default). Pressing it again extends the interval. The physical Hold mode still requires holding the Stream Deck key.
 
 Unlock and flash durations can be set between 0.1 and 30 seconds. Settings are saved automatically; if a shortcut is rejected, the inspector reports the error and restores the last accepted values.
+
+### Fullscreen focus handoff (experimental)
+
+Enable **Fullscreen focus handoff** in the property inspector to try a normal Windows focus transfer when a fullscreen app keeps the cursor confined after timed unlock. FreeCursor attempts it once, targeting an already visible application on another monitor. This is disabled by default; Windows can refuse activation, and exclusive fullscreen games may minimize. The plugin does not automatically focus the original application again. Borderless mode remains preferable for uninterrupted display.
 
 ## Troubleshooting
 

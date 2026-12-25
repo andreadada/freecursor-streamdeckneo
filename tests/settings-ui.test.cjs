@@ -36,4 +36,8 @@ test('native auto-save, capture, stale acknowledgement and rejection', () => {
  let third=messages.at(-1);assert.equal(third.payload.draft.cursorHold,'');
  receive({...second.payload.draft,saveAck:third.payload.saveRequest,saveError:'Rejected'});
  assert.equal(elements.cursorHold.value,'Ctrl+Alt');assert.equal(elements.status.textContent,'Rejected');
+ elements.focusHandoff.checked=true;elements.focusHandoff.emit('change');
+ const fourth=messages.at(-1);assert.equal(fourth.payload.draft.focusHandoff,true);
+ receive({...fourth.payload.draft,saveAck:fourth.payload.saveRequest});
+ assert.equal(elements.focusHandoff.checked,true);assert.equal(elements.status.textContent,'Saved');
 });

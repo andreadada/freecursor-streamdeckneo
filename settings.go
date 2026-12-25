@@ -16,8 +16,9 @@ type settings struct{
  Restore string `json:"restore"`
  UnlockSeconds float64 `json:"unlockSeconds"`
  FlashSeconds float64 `json:"flashSeconds"`
+ FocusHandoff bool `json:"focusHandoff"`
 }
-func defaults()settings{return settings{"Ctrl+Shift+F9","Ctrl+Shift+F10","Ctrl+Shift+F11","Ctrl+Shift+F8","Ctrl+Shift+F7",3,2}}
+func defaults()settings{return settings{"Ctrl+Shift+F9","Ctrl+Shift+F10","Ctrl+Shift+F11","Ctrl+Shift+F8","Ctrl+Shift+F7",3,2,false}}
 func parseHotkey(value string)(hotkey,error){
  if strings.TrimSpace(value)==""{return hotkey{},nil}
  parts:=strings.Split(strings.ToUpper(value),"+")

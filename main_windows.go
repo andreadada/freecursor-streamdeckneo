@@ -40,6 +40,7 @@ type app struct{
  settingsLoaded bool
  holdDown bool
  unlockUntil time.Time
+ focus focusProbe
  sendError error
 }
 func(a *app)send(v any){if a.sendError==nil {a.sendError=a.socket.send(v)}}
@@ -71,8 +72,9 @@ func unregisterKeys(keys [5]hotkey,rawAvailable bool){
 }
 func(a *app)applyConfig(cfg settings)error{
  keys,err:=cfg.keys();if err!=nil{return err}
+ if !cfg.FocusHandoff{a.focus.cancel()}
  if keys==a.keys{a.config=cfg;return nil}
- a.unlockUntil=time.Time{}
+ a.unlockUntil=time.Time{};a.focus.cancel()
  if a.controller.holds["keyboard"]{if err=a.controller.hold("keyboard",false,time.Now());err!=nil{return err}}
  old:=a.keys
  unregisterKeys(old,a.rawAvailable)
@@ -111,6 +113,7 @@ func modeFor(action string,raw json.RawMessage)string{
  var s struct{Mode string `json:"mode"`}
  _=json.Unmarshal(raw,&s)
  if action==cursorAction&&s.Mode=="hold"{return "hold"}
+ if action==cursorAction&&s.Mode=="timed"{return "timed"}
  if action==taskbarAction&&s.Mode=="flash"{return "flash"}
  return "toggle"
 }
@@ -148,13 +151,18 @@ func(a *app)invoke(index int,context string,now time.Time){
  var err error
  switch index {
  case 1:
-  a.unlockUntil=time.Time{};delete(a.controller.holds,"keyboard");err=a.controller.toggle(now)
+  a.unlockUntil=time.Time{};a.focus.cancel();delete(a.controller.holds,"keyboard");err=a.controller.toggle(now)
  case 2:
   // Reset the deadline on each press. The key does not need to stay down.
-  if a.controller.base {a.unlockUntil=now.Add(time.Duration(a.config.UnlockSeconds*float64(time.Second)));err=a.controller.hold("keyboard",true,now)}
+  if a.controller.base {
+   fresh:=a.unlockUntil.IsZero()
+   a.unlockUntil=now.Add(time.Duration(a.config.UnlockSeconds*float64(time.Second)))
+   err=a.controller.hold("keyboard",true,now)
+   if err==nil&&fresh&&a.config.FocusHandoff{a.focus.begin(nativeDesktop{},now)}
+  }
  case 3:err=a.controller.toggleBars()
  case 4:err=a.controller.flash(now,time.Duration(a.config.FlashSeconds*float64(time.Second)))
- case 5:a.unlockUntil=time.Time{};err=a.controller.reset()
+ case 5:a.unlockUntil=time.Time{};a.focus.cancel();err=a.controller.reset()
  }
  a.report(context,err)
 }
@@ -180,7 +188,7 @@ func(a *app)onEvent(e event,now time.Time){
   }
   if k==nil{return}
   if k.action==cursorAction {
-   if k.mode=="hold"{a.report(e.Context,a.controller.hold(e.Context,true,now))}else{a.invoke(1,e.Context,now)}
+   if k.mode=="hold"{a.report(e.Context,a.controller.hold(e.Context,true,now))}else if k.mode=="timed"{a.invoke(2,e.Context,now)}else{a.invoke(1,e.Context,now)}
   }else if k.mode=="flash"{a.invoke(4,e.Context,now)}else{a.invoke(3,e.Context,now)}
  case "keyUp":
   if a.controller.holds[e.Context]{a.report(e.Context,a.controller.hold(e.Context,false,now))}
@@ -195,7 +203,7 @@ func(a *app)onEvent(e event,now time.Time){
    if err!=nil{status=err.Error();a.report(e.Context,err)}else{a.emit("setGlobalSettings",a.uuid,cfg)}
    a.send(map[string]any{"event":"sendToPropertyInspector","action":e.Action,"context":e.Context,"payload":map[string]string{"status":status}})
   }
- case "systemDidWakeUp":a.unlockUntil=time.Time{};a.report("",a.controller.reset())
+ case "systemDidWakeUp":a.unlockUntil=time.Time{};a.focus.cancel();a.report("",a.controller.reset())
  }
 }
 func(a *app)run(registration string)error{
@@ -252,7 +260,8 @@ func(a *app)run(registration string)error{
    }
    user32.NewProc("DefWindowProcW").Call(m.Hwnd,uintptr(m.Message),m.WParam,m.LParam)
   case 0x0113:
-   if !a.unlockUntil.IsZero()&&!now.Before(a.unlockUntil){a.unlockUntil=time.Time{};a.report("",a.controller.hold("keyboard",false,now))}
+   if !a.unlockUntil.IsZero()&&!now.Before(a.unlockUntil){a.unlockUntil=time.Time{};a.focus.cancel();a.report("",a.controller.hold("keyboard",false,now))}
+   if !a.unlockUntil.IsZero()&&a.config.FocusHandoff{attempt,err:=a.focus.check(nativeDesktop{},now);if attempt&&err==nil{log.Print("Requested fullscreen focus handoff to secondary display")};a.report("",err)}
    a.report("",a.controller.tick(now))
   }
   a.refresh(now)
@@ -280,7 +289,7 @@ func start()error{
   return nil
  }
  if *port<=0||*port>65535||*uuid==""||*register==""{return fmt.Errorf("missing Stream Deck launch arguments")}
- log.Print("FreeCursor 1.0.6 starting")
+ log.Print("FreeCursor 1.0.7 starting")
  s,err:=connectWithRetry(*port);if err!=nil{return err}
  defer s.close()
  a:=app{socket:s,uuid:*uuid,controller:newController(d),config:defaults(),actions:map[string]*keyContext{}}

@@ -21,20 +21,22 @@ hr{border:0;border-top:1px solid #424242;margin:13px 0}small{color:#aaa;display:
 <label>Restore all <input id="restore" value="Ctrl+Shift+F7"></label>
 <label>Unlock seconds <input id="unlockSeconds" type="number" min=".1" max="30" step=".1" value="3" required></label>
 <label>Flash seconds <input id="flashSeconds" type="number" min=".1" max="30" step=".1" value="2" required></label>
+<label>Fullscreen focus handoff <input id="focusHandoff" type="checkbox" style="width:auto"></label>
+<small>Experimental: if the cursor stays confined after timed unlock, try focusing a visible window on another monitor. This may minimize fullscreen apps.</small>
 <small>Click a shortcut and press the keys. Backspace clears, Escape cancels. Timed unlock supports two or more modifiers alone.</small>
 <div id="status" role="status" aria-live="polite"></div>
 <script>
 const $=id=>document.getElementById(id);
-const fields=['cursorToggle','cursorHold','taskbarToggle','taskbarFlash','restore','flashSeconds','unlockSeconds'];
+const fields=['cursorToggle','cursorHold','taskbarToggle','taskbarFlash','restore','flashSeconds','unlockSeconds','focusHandoff'];
 let socket,context,action,pluginUUID,settings={},confirmed={},ready=false,pending='',sentDraft='',expiry,sequence=0;
 const session=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2);
 const numberFields=['flashSeconds','unlockSeconds'];
 function enableFields(enabled){for(const k of fields)$(k).disabled=!enabled;}
 enableFields(false);
-function values(){return Object.fromEntries(fields.map(k=>[k,numberFields.includes(k)?Number($(k).value):$(k).value.trim()]));}
+function values(){return Object.fromEntries(fields.map(k=>[k,k==='focusHandoff'?Boolean($(k).checked):numberFields.includes(k)?Number($(k).value):$(k).value.trim()]));}
 const initial=values();
 function readValues(raw){return Object.fromEntries(fields.map(k=>[k,raw?.[k]??initial[k]]));}
-function displayValues(v){for(const k of fields)$(k).value=v[k];}
+function displayValues(v){for(const k of fields){if(k==='focusHandoff')$(k).checked=!!v[k];else $(k).value=v[k];}}
 function status(s){$('status').textContent=s;}
 function save(){
  if(!ready||socket?.readyState!==WebSocket.OPEN)return;
@@ -52,6 +54,7 @@ function save(){
  const id=pending;
  expiry=setTimeout(()=>{if(pending===id)status('Not confirmed by plugin. Changes will be retried on restart.');},5000);
 }
+$('focusHandoff').addEventListener('change',save);
 let durationTimer;
 for(const k of numberFields){
  $(k).addEventListener('input',()=>{clearTimeout(durationTimer);durationTimer=setTimeout(save,300);});
@@ -83,9 +86,10 @@ window.connectElgatoStreamDeckSocket=(port,uuid,registerEvent,info,actionInfo)=>
  const data=JSON.parse(actionInfo);context=data.context;action=data.action;settings=data.payload?.settings||{};
  const cursor=action.endsWith('.cursor');
  $('mode').add(new Option(cursor?'Hold':'Flash',cursor?'hold':'flash'));
+ if(cursor)$('mode').add(new Option('Timed unlock','timed'));
  $('mode').value=settings.mode||'toggle';
  if(!$('mode').value)$('mode').value='toggle';
- $('hint').textContent=cursor?'Hold temporarily inverts the current cursor lock.':'Flash briefly reveals taskbars hidden by FreeCursor.';
+ $('hint').textContent=cursor?'Hold inverts the lock while pressed. Timed unlock releases an active lock for the set duration.':'Flash briefly reveals taskbars hidden by FreeCursor.';
  socket=new WebSocket('ws://127.0.0.1:'+port);
  socket.onopen=()=>{socket.send(JSON.stringify({event:registerEvent,uuid}));socket.send(JSON.stringify({event:'getGlobalSettings',context:uuid}));$('mode').disabled=false;status('Loading shortcuts…');};
  socket.onmessage=({data})=>{

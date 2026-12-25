@@ -38,6 +38,10 @@ If the process has stopped unexpectedly, exit Stream Deck completely. From the p
 
 Recovery clears the current cursor clip and requests that all Explorer taskbars become visible, even those not hidden by FreeCursor. Close any other application that intentionally confines the mouse before using this recovery mode.
 
+## Fullscreen games
+
+If the button changes state but the cursor stays confined, the foreground application may have its own restriction. Prefer borderless mode. The optional Fullscreen focus handoff setting attempts to activate a visible app on another monitor once after timed unlock, without overriding its clipping rectangle. Windows may refuse or the fullscreen app may minimize. Keep an ordinary visible window on the secondary monitor for this test. If the handoff does not work, check the diagnostic log and use Alt+Tab manually. There is no automatic foreground restoration.
+
 ## Known limitations
 
 - Cursor lock targets the primary monitor, not an arbitrary display.

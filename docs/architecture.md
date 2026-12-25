@@ -62,6 +62,10 @@ Standard shortcuts use `RegisterHotKey` with the no-repeat flag. Timed unlock no
 
 There is a separate 70 ms Windows timer while cursor lock, timed unlock, taskbar flash or a button animation requires it. It checks cursor ownership and expiry deadlines and updates icons. This timer stops when there is no timed or active state to maintain. Deadline resolution and lock recovery are consequently not real-time guarantees.
 
+## Optional fullscreen focus handoff
+
+The global `focusHandoff` setting defaults to false. On the first timed unlock, the plugin remembers a foreground window that covers the primary monitor. The existing timer checks once (at least 50 ms later) whether the clip is still restricted and whether the same window is still in the foreground. If so, it selects a visible, non-minimized, non-cloaked ordinary application window on a secondary monitor and requests foreground activation via `SetForegroundWindow`. A refusal or missing target is logged, without retries or input injection. Repeated unlock presses extend the deadline without repeating the focus request. A manual focus change, reset, setting disable or timeout cancels a pending check. The original window is never automatically reactivated.
+
 ## Taskbar state
 
 The desktop adapter enumerates Explorer taskbar windows and verifies their process ID against the shell process. The controller records only taskbars it has hidden, using the handle, PID and class name to identify them.

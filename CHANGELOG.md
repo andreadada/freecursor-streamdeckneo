@@ -4,6 +4,12 @@
 
 - Expanded setup, architecture, troubleshooting and regression-testing documentation.
 
+## 1.0.7
+
+- Add a physical Timed unlock mode.
+- Add optional, experimental Windows focus handoff if a fullscreen application keeps the cursor confined after timed unlock.
+- Add regression tests for focus handoff, cancellation, and automatic saving of the setting.
+
 ## 1.0.6
 
 - Retry the initial Stream Deck connection.
