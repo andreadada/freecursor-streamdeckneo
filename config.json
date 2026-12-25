@@ -1,8 +1,0 @@
-{
-  "cursor_toggle": "Ctrl+Shift+F9",
-  "cursor_hold": "Ctrl+Shift+F10",
-  "taskbar_toggle": "Ctrl+Shift+F11",
-  "taskbar_flash": "Ctrl+Shift+F8",
-  "exit": "Ctrl+Shift+F7",
-  "flash_seconds": 2.0
-}

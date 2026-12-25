@@ -1,0 +1,108 @@
+//go:build windows
+
+package main
+
+import (
+ "fmt"
+ "syscall"
+ "unsafe"
+)
+
+var user32=syscall.NewLazyDLL("user32.dll")
+var kernel32=syscall.NewLazyDLL("kernel32.dll")
+var getClip=user32.NewProc("GetClipCursor")
+var setClip=user32.NewProc("ClipCursor")
+var monitorPoint=user32.NewProc("MonitorFromPoint")
+var monitorInfo=user32.NewProc("GetMonitorInfoW")
+var metrics=user32.NewProc("GetSystemMetrics")
+var getShell=user32.NewProc("GetShellWindow")
+var findWindow=user32.NewProc("FindWindowExW")
+var windowPID=user32.NewProc("GetWindowThreadProcessId")
+var isVisible=user32.NewProc("IsWindowVisible")
+var showWindow=user32.NewProc("ShowWindowAsync")
+var registerHotkey=user32.NewProc("RegisterHotKey")
+var unregisterHotkey=user32.NewProc("UnregisterHotKey")
+var asyncKey=user32.NewProc("GetAsyncKeyState")
+var peekMessage=user32.NewProc("PeekMessageW")
+var getMessage=user32.NewProc("GetMessageW")
+var postMessage=user32.NewProc("PostThreadMessageW")
+var setTimer=user32.NewProc("SetTimer")
+var killTimer=user32.NewProc("KillTimer")
+var threadID=kernel32.NewProc("GetCurrentThreadId")
+var closeHandle=kernel32.NewProc("CloseHandle")
+func instanceMutex()(uintptr,error){
+ name:=wide("Local\\FreeCursor.StreamDeckNeo")
+ h,_,e:=kernel32.NewProc("CreateMutexW").Call(0,0,uintptr(unsafe.Pointer(name)))
+ if h==0{return 0,e}
+ if e==syscall.Errno(183){closeHandle.Call(h);return 0,fmt.Errorf("FreeCursor is already running")}
+ return h,nil
+}
+
+type nativeDesktop struct{}
+type monitor struct{Size uint32; Monitor,Work rect; Flags uint32}
+type message struct{ Hwnd uintptr; Message uint32; WParam,LParam uintptr; Time uint32; X,Y int32; Private uint32 }
+func wide(s string)*uint16 {p,_:=syscall.UTF16PtrFromString(s);return p}
+func initDPI() error {
+ r,_,e:=user32.NewProc("SetProcessDpiAwarenessContext").Call(^uintptr(3))
+ if r!=0{return nil}
+ ctx,_,_:=user32.NewProc("GetThreadDpiAwarenessContext").Call()
+ aware,_,_:=user32.NewProc("GetAwarenessFromDpiAwarenessContext").Call(ctx)
+ if aware==2{return nil};return fmt.Errorf("DPI awareness: %v",e)
+}
+func metric(i uintptr)int32 {r,_,_:=metrics.Call(i);return int32(r)}
+func (nativeDesktop) bounds()(rect,rect,error){
+ h,_,_:=monitorPoint.Call(0,1)
+ m:=monitor{Size:uint32(unsafe.Sizeof(monitor{}))}
+ r,_,e:=monitorInfo.Call(h,uintptr(unsafe.Pointer(&m)))
+ if r==0{return rect{},rect{},fmt.Errorf("GetMonitorInfo: %v",e)}
+ x,y:=metric(76),metric(77)
+ return m.Monitor,rect{x,y,x+metric(78),y+metric(79)},nil
+}
+func (nativeDesktop)clipRect()(rect,error){
+ var b rect
+ r,_,e:=getClip.Call(uintptr(unsafe.Pointer(&b)))
+ if r==0{return b,fmt.Errorf("GetClipCursor: %v",e)}
+ return b,nil
+}
+func (nativeDesktop)clip(b *rect)error{
+ r,_,e:=setClip.Call(uintptr(unsafe.Pointer(b)))
+ if r==0{return fmt.Errorf("ClipCursor: %v",e)}
+ return nil
+}
+func pid(h uintptr)uint32 {var p uint32;windowPID.Call(h,uintptr(unsafe.Pointer(&p)));return p}
+func (nativeDesktop)bars()map[bar]bool{
+ result:=map[bar]bool{}
+ shell,_,_:=getShell.Call()
+ if shell==0{return result}
+ owner:=pid(shell)
+ if owner==0{return result}
+ for _,kind:=range []string{"Shell_TrayWnd","Shell_SecondaryTrayWnd"} {
+  var after uintptr
+  name:=wide(kind)
+  for {
+   h,_,_:=findWindow.Call(0,after,uintptr(unsafe.Pointer(name)),0)
+   if h==0 || h==after {break}
+   after=h
+   if pid(h)!=owner{continue}
+   v,_,_:=isVisible.Call(h)
+   result[bar{h,owner,kind}]=v!=0
+  }
+ }
+ return result
+}
+func(d nativeDesktop)show(b bar,visible bool)bool{
+ if _,ok:=d.bars()[b];!ok{return false}
+ var cmd uintptr
+ if visible{cmd=8}
+ r,_,_:=showWindow.Call(b.hwnd,cmd)
+ return r!=0
+}
+func keyDown(v uintptr)bool{ r,_,_:=asyncKey.Call(v);return r&0x8000!=0}
+func hotkeyDown(h hotkey)bool{
+ if !keyDown(h.key){return false}
+ if h.mods&1!=0 && !keyDown(0x12){return false}
+ if h.mods&2!=0 && !keyDown(0x11){return false}
+ if h.mods&4!=0 && !keyDown(0x10){return false}
+ if h.mods&8!=0 && !keyDown(0x5b) && !keyDown(0x5c){return false}
+ return true
+}

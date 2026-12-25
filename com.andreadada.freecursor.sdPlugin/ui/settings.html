@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+*{box-sizing:border-box}body{margin:12px;background:#282828;color:#eee;font:13px system-ui,sans-serif}
+label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:9px 0}
+input,select,button{background:#393939;color:#eee;border:1px solid #525252;border-radius:4px;padding:6px;font:inherit;width:147px}
+button{width:100%;margin-top:8px;cursor:pointer;background:#414141}button:disabled{opacity:.5;cursor:default}
+hr{border:0;border-top:1px solid #424242;margin:13px 0}small{color:#aaa;display:block;margin:7px 0;line-height:1.4}
+#status{min-height:18px;margin:7px 0;color:#7ee0c3}h3{font-size:13px;margin:0 0 8px}
+</style></head>
+<body>
+<label>Mode <select id="mode" disabled><option value="toggle">Toggle</option></select></label>
+<small id="hint"></small>
+<hr>
+<h3>Global keyboard shortcuts</h3>
+<label>Cursor toggle <input id="cursorToggle" value="Ctrl+Shift+F9"></label>
+<label>Cursor hold <input id="cursorHold" value="Ctrl+Shift+F10"></label>
+<label>Taskbar toggle <input id="taskbarToggle" value="Ctrl+Shift+F11"></label>
+<label>Taskbar flash <input id="taskbarFlash" value="Ctrl+Shift+F8"></label>
+<label>Restore all <input id="restore" value="Ctrl+Shift+F7"></label>
+<label>Flash seconds <input id="flashSeconds" type="number" min=".1" max="30" step=".1" value="2"></label>
+<small>Leave a shortcut empty to disable it. Stream Deck keys still work.</small>
+<button id="apply" disabled>Apply shortcuts</button><div id="status" role="status" aria-live="polite"></div>
+<script>
+const $=id=>document.getElementById(id);
+const fields=['cursorToggle','cursorHold','taskbarToggle','taskbarFlash','restore','flashSeconds'];
+let socket,context,action,settings={};
+function send(event,payload,ctx=context){if(socket?.readyState===WebSocket.OPEN)socket.send(JSON.stringify({event,context:ctx,action,payload}));}
+function status(s){$('status').textContent=s;}
+window.connectElgatoStreamDeckSocket=(port,uuid,registerEvent,info,actionInfo)=>{
+ const data=JSON.parse(actionInfo);context=data.context;action=data.action;settings=data.payload?.settings||{};
+ const cursor=action.endsWith('.cursor');
+ $('mode').add(new Option(cursor?'Hold':'Flash',cursor?'hold':'flash'));
+ $('mode').value=settings.mode||'toggle';
+ if(!$('mode').value)$('mode').value='toggle';
+ $('hint').textContent=cursor?'Hold temporarily inverts the current cursor lock.':'Flash briefly reveals taskbars hidden by FreeCursor.';
+ socket=new WebSocket('ws://127.0.0.1:'+port);
+ socket.onopen=()=>{socket.send(JSON.stringify({event:registerEvent,uuid}));send('getGlobalSettings',{},uuid);$('mode').disabled=false;$('apply').disabled=false;};
+ socket.onmessage=({data})=>{
+  const msg=JSON.parse(data);
+  if(msg.event==='didReceiveGlobalSettings'){for(const k of fields){const v=msg.payload?.settings?.[k];if(v!==undefined)$(k).value=v;}}
+  if(msg.event==='didReceiveSettings'&&msg.context===context){settings=msg.payload?.settings||{};$('mode').value=settings.mode||'toggle';}
+  if(msg.event==='sendToPropertyInspector'){status(msg.payload?.status||'');$('apply').disabled=false;}
+ };
+ socket.onclose=()=>{$('apply').disabled=true;$('mode').disabled=true;status('Plugin disconnected');};
+};
+$('mode').onchange=()=>{settings={...settings,mode:$('mode').value};send('setSettings',settings);};
+$('apply').onclick=()=>{
+ if(!$('flashSeconds').checkValidity()){status('Flash duration must be 0.1–30 seconds.');return;}
+ const global=Object.fromEntries(fields.map(k=>[k,k==='flashSeconds'?Number($(k).value):$(k).value.trim()]));
+ $('apply').disabled=true;status('Applying…');send('sendToPlugin',{global});
+ setTimeout(()=>{if($('apply').disabled&&socket?.readyState===WebSocket.OPEN){$('apply').disabled=false;status('No response from plugin.');}},3000);
+};
+</script></body></html>

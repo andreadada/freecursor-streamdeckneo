@@ -1,0 +1,34 @@
+name: Build Stream Deck plugin
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23.x'
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: go test ./...
+      - name: Build native Windows plugin
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force com.andreadada.freecursor.sdPlugin/bin | Out-Null
+          $env:CGO_ENABLED = "0"
+          $env:GOARCH = "amd64"
+          go build -trimpath -ldflags="-s -w -H=windowsgui" -o com.andreadada.freecursor.sdPlugin/bin/freecursor.exe .
+      - run: npm install -g @elgato/cli@1.10.7
+      - run: streamdeck pack com.andreadada.freecursor.sdPlugin --output dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FreeCursor-Windows
+          path: dist/*.streamDeckPlugin
+          if-no-files-found: error

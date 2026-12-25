@@ -1,0 +1,58 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "Actions": [
+    {
+      "Name": "Cursor Lock",
+      "UUID": "com.andreadada.freecursor.cursor",
+      "Icon": "imgs/cursor-action",
+      "Tooltip": "Lock or pass through the primary monitor.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/cursor-pass"
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false
+    },
+    {
+      "Name": "Taskbar",
+      "UUID": "com.andreadada.freecursor.taskbar",
+      "Icon": "imgs/taskbar-action",
+      "Tooltip": "Toggle or briefly reveal Explorer taskbars.",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/taskbar-visible"
+        }
+      ],
+      "UserTitleEnabled": false,
+      "SupportedInMultiActions": false
+    }
+  ],
+  "Author": "Andrea D'Adamo",
+  "Category": "FreeCursor",
+  "CategoryIcon": "imgs/category",
+  "CodePath": "bin/freecursor.exe",
+  "Description": "Native Windows cursor lock and taskbar controls.",
+  "Icon": "imgs/plugin",
+  "Name": "FreeCursor",
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    }
+  ],
+  "PropertyInspectorPath": "ui/settings.html",
+  "SDKVersion": 2,
+  "Software": {
+    "MinimumVersion": "6.6"
+  },
+  "UUID": "com.andreadada.freecursor",
+  "Version": "1.0.0.0",
+  "URL": "https://github.com/andreadada/freecursor-streamdeckneo"
+}

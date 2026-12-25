@@ -1,41 +1,37 @@
 # FreeCursor · Stream Deck Neo
 
-A lightweight Windows 11 utility for confining the cursor to your primary monitor and controlling Explorer's taskbars. No extra Stream Deck plugin, administrator rights or Python packages required.
+Native Windows 11 Stream Deck plugin. One hidden executable, no Python, Node.js runtime, terminal or separate tray utility. Stream Deck manages its lifecycle.
 
-## Quick start
+## Install
 
-1. Install [Python 3.10+ for Windows](https://www.python.org/downloads/windows/).
-2. [Download the project](https://github.com/andreadada/freecursor-streamdeckneo/archive/refs/heads/main.zip) and extract it.
-3. Run this from PowerShell in the extracted folder:
+1. Download **FreeCursor-Windows** from the latest successful [build](https://github.com/andreadada/freecursor-streamdeckneo/actions/workflows/build.yml).
+2. Extract the artifact and double-click the `.streamDeckPlugin` file.
+3. Add **FreeCursor → Cursor Lock** or **Taskbar** to a key. Choose Toggle, Hold or Flash in the property inspector.
 
-   ```powershell
-   py -3 freecursor.py
-   ```
+**LOCK** shows a bright solid monitor; **PASS** is dimmed and dashed. Icons pulse briefly when their state changes, rather than animating continuously.
 
-## Controls
-
-| Action | Default shortcut |
+| Keyboard shortcut (editable in Stream Deck) | Action |
 | --- | --- |
-| Cursor lock / unlock (toggle) | Ctrl + Shift + F9 |
-| Cursor hold (temporarily invert the lock) | Ctrl + Shift + F10 |
-| Taskbar visibility toggle | Ctrl + Shift + F11 |
-| Reveal hidden taskbars for 2 seconds | Ctrl + Shift + F8 |
-| Exit and restore | Ctrl + Shift + F7 |
+| Ctrl + Shift + F9 | Cursor toggle |
+| Ctrl + Shift + F10 | Cursor hold (temporarily invert the lock) |
+| Ctrl + Shift + F11 | Taskbar toggle |
+| Ctrl + Shift + F8 | Taskbar flash |
+| Ctrl + Shift + F7 | Restore everything |
 
-Edit [config.json](config.json) and restart to customize shortcuts or flash duration. Use modifiers with A–Z, 0–9 or F1–F24 (except F12). Hold confines the cursor when unlocked, or releases it temporarily when locked.
+Leave any hotkey blank to disable it. The physical Stream Deck buttons remain available. No keyboard injection, hooks, administrator access or Explorer restart. Taskbar hiding is best-effort on Windows 11. Anti-cheat compatibility is not guaranteed; follow game rules.
 
-In [Stream Deck](https://www.elgato.com/downloads), add **System → Hotkey** to a Neo key and assign the corresponding shortcut. Toggle and flash work with tap actions. Hold requires a keyboard or an action that actually keeps the full shortcut pressed; a tap-only action cannot provide hold behavior. [Elgato Hotkey guide](https://help.elgato.com/hc/en-us/articles/360028234471-Elgato-Stream-Deck-System-Actions-Hotkey-Open-Website-Multimedia).
+Exit Stream Deck to stop the plugin. Use **Restore everything** before uninstalling or force-stopping it. If needed, stop the plugin and run its executable with `--recover` to release the cursor and show all Explorer taskbars.
 
-## Safety and limitations
+## Build
 
-Uses [ClipCursor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clipcursor), global Windows hotkeys and Explorer window visibility; no input injection, process injection or Explorer restart. Taskbar hiding is best-effort on Windows 11 and does not change Windows auto-hide settings or reserve/remove workspace. No anti-cheat compatibility guarantee; follow game rules and do not use it where prohibited.
-
-Exit using the exit shortcut or Ctrl+C. If forced termination leaves the cursor/taskbar in an unexpected state, stop the utility first, then run `py -3 freecursor.py --recover` to release the cursor and show all Explorer taskbars.
-
-## Tests
+Windows x64, Go 1.22+, Node.js only for the packaging CLI:
 
 ```powershell
-py -3 -m unittest discover -s tests -v
+go test ./...
+New-Item -ItemType Directory -Force com.andreadada.freecursor.sdPlugin/bin | Out-Null
+go build -trimpath -ldflags="-s -w -H=windowsgui" -o com.andreadada.freecursor.sdPlugin/bin/freecursor.exe .
+npm install -g @elgato/cli
+streamdeck pack com.andreadada.freecursor.sdPlugin --output dist
 ```
 
-State-machine tests run without Windows; physical monitor, Explorer and Stream Deck behavior require Windows 11 testing.
+[Elgato SDK](https://docs.elgato.com/streamdeck/sdk/v1/references/websocket/plugin/) · [ClipCursor](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-clipcursor)

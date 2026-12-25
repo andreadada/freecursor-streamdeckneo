@@ -1,0 +1,228 @@
+//go:build windows
+
+package main
+
+import (
+ "unsafe"
+ "encoding/json"
+ "flag"
+ "fmt"
+ "os"
+ "runtime"
+ "time"
+)
+
+const cursorAction="com.andreadada.freecursor.cursor"
+const taskbarAction="com.andreadada.freecursor.taskbar"
+const wmSocket=0x8001
+
+type event struct{
+ Event string `json:"event"`
+ Action string `json:"action"`
+ Context string `json:"context"`
+ Device string `json:"device"`
+ Payload struct{
+  Settings json.RawMessage `json:"settings"`
+  Global json.RawMessage `json:"global"`
+ } `json:"payload"`
+}
+type keyContext struct{action,device,mode,last,state string; since time.Time}
+type app struct{
+ socket *socket
+ uuid string
+ controller *controller
+ config settings
+ keys [5]hotkey
+ actions map[string]*keyContext
+ timer uintptr
+ sendError error
+}
+func(a *app)send(v any){if a.sendError==nil {a.sendError=a.socket.send(v)}}
+func(a *app)emit(name,context string,payload any){
+ m:=map[string]any{"event":name}
+ if context!=""{m["context"]=context}
+ if payload!=nil{m["payload"]=payload}
+ a.send(m)
+}
+func(a *app)report(context string,err error){
+ if err==nil{return}
+ a.emit("logMessage","",map[string]string{"message":err.Error()})
+ if context!=""{a.emit("showAlert",context,nil)}
+}
+func registerKeys(keys [5]hotkey)([5]hotkey,error){
+ var installed [5]hotkey
+ for i,h:=range keys{
+  if h.key==0{continue}
+  r,_,err:=registerHotkey.Call(0,uintptr(i+1),h.mods|0x4000,h.key)
+  if r==0{return installed,fmt.Errorf("hotkey %d unavailable: %v",i+1,err)}
+  installed[i]=h
+ }
+ return installed,nil
+}
+func unregisterKeys(keys [5]hotkey){
+ for i,h:=range keys{if h.key!=0{unregisterHotkey.Call(0,uintptr(i+1))}}
+}
+func(a *app)applyConfig(cfg settings)error{
+ keys,err:=cfg.keys();if err!=nil{return err}
+ if keys==a.keys{a.config=cfg;return nil}
+ if a.controller.holds["keyboard"]{if err=a.controller.hold("keyboard",false,time.Now());err!=nil{return err}}
+ old:=a.keys
+ unregisterKeys(old)
+ installed,err:=registerKeys(keys)
+ if err!=nil{
+  unregisterKeys(installed)
+  restored,restoreErr:=registerKeys(old)
+  a.keys=restored
+  if restoreErr!=nil{return fmt.Errorf("%v; previous hotkeys could not all be restored: %v",err,restoreErr)}
+  return err
+ }
+ a.keys=installed;a.config=cfg
+ return nil
+}
+func modeFor(action string,raw json.RawMessage)string{
+ var s struct{Mode string `json:"mode"`}
+ _=json.Unmarshal(raw,&s)
+ if action==cursorAction&&s.Mode=="hold"{return "hold"}
+ if action==taskbarAction&&s.Mode=="flash"{return "flash"}
+ return "toggle"
+}
+func(a *app)refresh(now time.Time){
+ active:=a.controller.owned!=nil||len(a.controller.holds)>0||!a.controller.flashUntil.IsZero()
+ for id,k:=range a.actions {
+  action,state:="cursor","pass"
+  if k.action==cursorAction {
+   if a.controller.owned!=nil{state="lock"}
+  }else{
+   action,state="taskbar","visible"
+   if len(a.controller.hidden)>0{state="hidden"}
+   if !a.controller.flashUntil.IsZero(){state="flash"}
+  }
+  if k.state!=state{k.state=state;k.since=now}
+  phase:=int(now.Sub(k.since)/(70*time.Millisecond))
+  if phase>3{phase=3}
+  if phase<3{active=true}
+  frame:=fmt.Sprintf("%s:%s:%d",action,state,phase)
+  if k.last!=frame{
+   k.last=frame
+   a.emit("setImage",id,map[string]any{"image":icon(action,state,phase),"target":0})
+  }
+ }
+ if active&&a.timer==0{
+  a.timer,_,_=setTimer.Call(0,0,70,0)
+ }else if !active&&a.timer!=0{killTimer.Call(0,a.timer);a.timer=0}
+}
+func(a *app)invoke(index int,context string,now time.Time){
+ var err error
+ switch index {
+ case 1:err=a.controller.toggle(now)
+ case 2:if hotkeyDown(a.keys[1]){err=a.controller.hold("keyboard",true,now)}
+ case 3:err=a.controller.toggleBars()
+ case 4:err=a.controller.flash(now,time.Duration(a.config.FlashSeconds*float64(time.Second)))
+ case 5:err=a.controller.reset()
+ }
+ a.report(context,err)
+}
+func(a *app)onEvent(e event,now time.Time){
+ switch e.Event{
+ case "willAppear":
+  if e.Action!=cursorAction&&e.Action!=taskbarAction{return}
+  a.actions[e.Context]=&keyContext{action:e.Action,device:e.Device,mode:modeFor(e.Action,e.Payload.Settings)}
+ case "willDisappear":
+  if a.controller.holds[e.Context]{a.report(e.Context,a.controller.hold(e.Context,false,now))};delete(a.actions,e.Context)
+ case "deviceDidDisconnect":
+  for id,k:=range a.actions{if k.device==e.Device{if a.controller.holds[id]{a.report("",a.controller.hold(id,false,now))};delete(a.actions,id)}}
+ case "didReceiveSettings":
+  if k:=a.actions[e.Context];k!=nil{
+   next:=modeFor(k.action,e.Payload.Settings)
+   if k.mode!=next{a.report(e.Context,a.controller.hold(e.Context,false,now));k.mode=next}
+  }
+ case "keyDown":
+  k:=a.actions[e.Context]
+  if k==nil{return}
+  if k.action==cursorAction {
+   if k.mode=="hold"{a.report(e.Context,a.controller.hold(e.Context,true,now))}else{a.invoke(1,e.Context,now)}
+  }else if k.mode=="flash"{a.invoke(4,e.Context,now)}else{a.invoke(3,e.Context,now)}
+ case "keyUp":
+  if a.controller.holds[e.Context]{a.report(e.Context,a.controller.hold(e.Context,false,now))}
+ case "didReceiveGlobalSettings":
+  if len(e.Payload.Settings)>0&&string(e.Payload.Settings)!="{}"{
+   cfg:=defaults()
+   if err:=json.Unmarshal(e.Payload.Settings,&cfg);err!=nil{a.report("",err)}else{a.report("",a.applyConfig(cfg))}
+  }
+ case "sendToPlugin":
+  if len(e.Payload.Global)>0{
+   cfg:=defaults()
+   err:=json.Unmarshal(e.Payload.Global,&cfg)
+   if err==nil{err=a.applyConfig(cfg)}
+   status:="Saved"
+   if err!=nil{status=err.Error();a.report(e.Context,err)}else{a.emit("setGlobalSettings",a.uuid,cfg)}
+   a.emit("sendToPropertyInspector",e.Context,map[string]string{"status":status})
+  }
+ case "systemDidWakeUp":a.report("",a.controller.reset())
+ }
+}
+func(a *app)run(registration string)error{
+ runtime.LockOSThread()
+ defer runtime.UnlockOSThread()
+ var m message
+ peekMessage.Call(uintptr(unsafe.Pointer(&m)),0,0,0,0)
+ thread,_,_:=threadID.Call()
+ defer func(){
+  if a.timer!=0{killTimer.Call(0,a.timer)}
+  unregisterKeys(a.keys)
+  a.controller.reset()
+ }()
+ a.send(map[string]string{"event":registration,"uuid":a.uuid})
+ a.report("",a.applyConfig(defaults()))
+ a.emit("getGlobalSettings",a.uuid,nil)
+ events:=make(chan event,64)
+ go func(){
+  defer func(){close(events);postMessage.Call(thread,wmSocket,0,0)}()
+  for{e,err:=a.socket.read();if err!=nil{return};events<-e;postMessage.Call(thread,wmSocket,0,0)}
+ }()
+ for a.sendError==nil{
+  r,_,e:=getMessage.Call(uintptr(unsafe.Pointer(&m)),0,0,0)
+  if int32(r)==-1{return e}
+  if r==0{return nil}
+  now:=time.Now()
+  switch m.Message{
+  case wmSocket:
+   drain:
+   for{
+    select{
+    case ev,ok:=<-events:if !ok{return nil};a.onEvent(ev,now)
+    default:break drain
+    }
+   }
+  case 0x0312:
+   if m.WParam>=1&&m.WParam<=5&&a.keys[m.WParam-1].key!=0{a.invoke(int(m.WParam),"",now)}
+  case 0x0113:
+   if a.controller.holds["keyboard"]&&!hotkeyDown(a.keys[1]){a.report("",a.controller.hold("keyboard",false,now))}
+   a.report("",a.controller.tick(now))
+  }
+  a.refresh(now)
+ }
+ return a.sendError
+}
+func main(){
+ port:=flag.Int("port",0,"Stream Deck WebSocket port")
+ uuid:=flag.String("pluginUUID","","registration UUID")
+ register:=flag.String("registerEvent","","registration event")
+ flag.String("info","","Stream Deck registration info")
+ recoverDesktop:=flag.Bool("recover",false,"release cursor and restore Explorer taskbars")
+ flag.Parse()
+ h,err:=instanceMutex();if err!=nil{os.Exit(1)}
+ defer closeHandle.Call(h)
+ if err:=initDPI();err!=nil{os.Exit(1)}
+ d:=nativeDesktop{}
+ if *recoverDesktop{
+  _=d.clip(nil)
+  for b:=range d.bars(){d.show(b,true)}
+  return
+ }
+ if *port<=0||*port>65535||*uuid==""||*register==""{return}
+ s,err:=openSocket(*port);if err!=nil{os.Exit(1)}
+ defer s.close()
+ a:=app{socket:s,uuid:*uuid,controller:newController(d),config:defaults(),actions:map[string]*keyContext{}}
+ if err=a.run(*register);err!=nil{os.Exit(1)}
+}
