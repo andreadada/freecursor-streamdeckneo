@@ -15,16 +15,17 @@ hr{border:0;border-top:1px solid #424242;margin:13px 0}small{color:#aaa;display:
 <hr>
 <h3>Global keyboard shortcuts</h3>
 <label>Cursor toggle <input id="cursorToggle" value="Ctrl+Shift+F9"></label>
-<label>Cursor hold <input id="cursorHold" value="Ctrl+Shift+F10"></label>
+<label>Timed unlock <input id="cursorHold" value="Ctrl+Shift+F10"></label>
 <label>Taskbar toggle <input id="taskbarToggle" value="Ctrl+Shift+F11"></label>
 <label>Taskbar flash <input id="taskbarFlash" value="Ctrl+Shift+F8"></label>
 <label>Restore all <input id="restore" value="Ctrl+Shift+F7"></label>
+<label>Unlock seconds <input id="unlockSeconds" type="number" min=".1" max="30" step=".1" value="3"></label>
 <label>Flash seconds <input id="flashSeconds" type="number" min=".1" max="30" step=".1" value="2"></label>
-<small>Click a shortcut and press the keys. Backspace clears, Escape cancels. Cursor hold supports two or more modifiers alone.</small>
+<small>Click a shortcut and press the keys. Backspace clears, Escape cancels. Timed unlock supports two or more modifiers alone.</small>
 <button id="apply" disabled>Apply shortcuts</button><div id="status" role="status" aria-live="polite"></div>
 <script>
 const $=id=>document.getElementById(id);
-const fields=['cursorToggle','cursorHold','taskbarToggle','taskbarFlash','restore','flashSeconds'];
+const fields=['cursorToggle','cursorHold','taskbarToggle','taskbarFlash','restore','flashSeconds','unlockSeconds'];
 let socket,context,action,settings={};
 for(const id of fields.slice(0,5)){
  const el=$(id);el.readOnly=true;el.placeholder='Click to record';
@@ -66,8 +67,9 @@ window.connectElgatoStreamDeckSocket=(port,uuid,registerEvent,info,actionInfo)=>
 };
 $('mode').onchange=()=>{settings={...settings,mode:$('mode').value};send('setSettings',settings);};
 $('apply').onclick=()=>{
+ if(!$('unlockSeconds').checkValidity()){status('Unlock duration must be 0.1–30 seconds.');return;}
  if(!$('flashSeconds').checkValidity()){status('Flash duration must be 0.1–30 seconds.');return;}
- const global=Object.fromEntries(fields.map(k=>[k,k==='flashSeconds'?Number($(k).value):$(k).value.trim()]));
+ const global=Object.fromEntries(fields.map(k=>[k,(k==='flashSeconds'||k==='unlockSeconds')?Number($(k).value):$(k).value.trim()]));
  $('apply').disabled=true;status('Applying…');send('sendToPlugin',{global});
  setTimeout(()=>{if($('apply').disabled&&socket?.readyState===WebSocket.OPEN){$('apply').disabled=false;status('No response from plugin.');}},3000);
 };

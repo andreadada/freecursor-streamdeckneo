@@ -13,9 +13,10 @@ type settings struct{
  TaskbarToggle string `json:"taskbarToggle"`
  TaskbarFlash string `json:"taskbarFlash"`
  Restore string `json:"restore"`
+ UnlockSeconds float64 `json:"unlockSeconds"`
  FlashSeconds float64 `json:"flashSeconds"`
 }
-func defaults()settings{return settings{"Ctrl+Shift+F9","Ctrl+Shift+F10","Ctrl+Shift+F11","Ctrl+Shift+F8","Ctrl+Shift+F7",2}}
+func defaults()settings{return settings{"Ctrl+Shift+F9","Ctrl+Shift+F10","Ctrl+Shift+F11","Ctrl+Shift+F8","Ctrl+Shift+F7",3,2}}
 func parseHotkey(value string)(hotkey,error){
  if strings.TrimSpace(value)==""{return hotkey{},nil}
  parts:=strings.Split(strings.ToUpper(value),"+")
@@ -47,6 +48,7 @@ func(s settings)keys()([5]hotkey,error){
   if h!=(hotkey{})&&seen[h]{return keys,fmt.Errorf("duplicate hotkey")}
   seen[h]=true;keys[i]=h
  }
+ if math.IsNaN(s.UnlockSeconds)||math.IsInf(s.UnlockSeconds,0)||s.UnlockSeconds<0.1||s.UnlockSeconds>30{return keys,fmt.Errorf("unlock duration must be 0.1–30 seconds")}
  if math.IsNaN(s.FlashSeconds)||math.IsInf(s.FlashSeconds,0)||s.FlashSeconds<0.1||s.FlashSeconds>30{return keys,fmt.Errorf("flash duration must be 0.1–30 seconds")}
  return keys,nil
 }

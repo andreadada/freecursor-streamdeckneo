@@ -36,6 +36,7 @@ type app struct{
  actions map[string]*keyContext
  timer uintptr
  holdDown bool
+ unlockUntil time.Time
  sendError error
 }
 func(a *app)send(v any){if a.sendError==nil {a.sendError=a.socket.send(v)}}
@@ -67,6 +68,7 @@ func unregisterKeys(keys [5]hotkey){
 func(a *app)applyConfig(cfg settings)error{
  keys,err:=cfg.keys();if err!=nil{return err}
  if keys==a.keys{a.config=cfg;return nil}
+ a.unlockUntil=time.Time{}
  if a.controller.holds["keyboard"]{if err=a.controller.hold("keyboard",false,time.Now());err!=nil{return err}}
  old:=a.keys
  unregisterKeys(old)
@@ -89,7 +91,7 @@ func modeFor(action string,raw json.RawMessage)string{
  return "toggle"
 }
 func(a *app)refresh(now time.Time){
- active:=a.controller.wantLock()||a.controller.owned!=nil||!a.controller.flashUntil.IsZero()
+ active:=!a.unlockUntil.IsZero()||a.controller.wantLock()||a.controller.owned!=nil||!a.controller.flashUntil.IsZero()
  for id,k:=range a.actions {
   action,state:="cursor","pass"
   if k.action==cursorAction {
@@ -119,11 +121,13 @@ func(a *app)refresh(now time.Time){
 func(a *app)invoke(index int,context string,now time.Time){
  var err error
  switch index {
- case 1:err=a.controller.toggle(now)
- case 2:if hotkeyDown(a.keys[1]){err=a.controller.hold("keyboard",true,now)}
+ case 1:
+  a.unlockUntil=time.Time{};delete(a.controller.holds,"keyboard");err=a.controller.toggle(now)
+ case 2:
+  if a.controller.base {a.unlockUntil=now.Add(time.Duration(a.config.UnlockSeconds*float64(time.Second)));err=a.controller.hold("keyboard",true,now)}
  case 3:err=a.controller.toggleBars()
  case 4:err=a.controller.flash(now,time.Duration(a.config.FlashSeconds*float64(time.Second)))
- case 5:err=a.controller.reset()
+ case 5:a.unlockUntil=time.Time{};err=a.controller.reset()
  }
  a.report(context,err)
 }
@@ -163,7 +167,7 @@ func(a *app)onEvent(e event,now time.Time){
    if err!=nil{status=err.Error();a.report(e.Context,err)}else{a.emit("setGlobalSettings",a.uuid,cfg)}
    a.emit("sendToPropertyInspector",e.Context,map[string]string{"status":status})
   }
- case "systemDidWakeUp":a.report("",a.controller.reset())
+ case "systemDidWakeUp":a.unlockUntil=time.Time{};a.report("",a.controller.reset())
  }
 }
 func(a *app)run(registration string)error{
@@ -207,10 +211,11 @@ func(a *app)run(registration string)error{
    key,ok:=readRawKeyboard(m.LParam)
    if ok&&relevantHoldKey(a.keys[1],key.VKey){
     down:=hotkeyDown(a.keys[1])
-    if down!=a.holdDown{a.holdDown=down;a.report("",a.controller.hold("keyboard",down,now))}
+    if down!=a.holdDown{a.holdDown=down;if down{a.invoke(2,"",now)}}
    }
    user32.NewProc("DefWindowProcW").Call(m.Hwnd,uintptr(m.Message),m.WParam,m.LParam)
   case 0x0113:
+   if !a.unlockUntil.IsZero()&&!now.Before(a.unlockUntil){a.unlockUntil=time.Time{};a.report("",a.controller.hold("keyboard",false,now))}
    a.report("",a.controller.tick(now))
   }
   a.refresh(now)
