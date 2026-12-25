@@ -18,7 +18,7 @@ Native Windows 11 Stream Deck plugin. One hidden executable, no Python, Node.js 
 | Ctrl + Shift + F8 | Taskbar flash |
 | Ctrl + Shift + F7 | Restore everything |
 
-Leave any hotkey blank to disable it. The physical Stream Deck buttons remain available. No keyboard injection, hooks, administrator access or Explorer restart. Taskbar hiding is best-effort on Windows 11. Anti-cheat compatibility is not guaranteed; follow game rules.
+Leave any hotkey blank to disable it. The physical Stream Deck buttons remain available. Cursor hold uses Windows Raw Input events, with no periodic keyboard polling. No keyboard injection, hooks, administrator access or Explorer restart. Taskbar hiding is best-effort on Windows 11. Anti-cheat compatibility is not guaranteed; follow game rules.
 
 Exit Stream Deck to stop the plugin. Use **Restore everything** before uninstalling or force-stopping it. If needed, stop the plugin and run its executable with `--recover` to release the cursor and show all Explorer taskbars.
 

@@ -89,7 +89,7 @@ func modeFor(action string,raw json.RawMessage)string{
  return "toggle"
 }
 func(a *app)refresh(now time.Time){
- active:=a.keys[1]!=(hotkey{})||a.controller.wantLock()||a.controller.owned!=nil||a.controller.holds["keyboard"]||!a.controller.flashUntil.IsZero()
+ active:=a.controller.wantLock()||a.controller.owned!=nil||!a.controller.flashUntil.IsZero()
  for id,k:=range a.actions {
   action,state:="cursor","pass"
   if k.action==cursorAction {
@@ -113,7 +113,7 @@ func(a *app)refresh(now time.Time){
   }
  }
  if active&&a.timer==0{
-  a.timer,_,_=setTimer.Call(0,0,25,0)
+  a.timer,_,_=setTimer.Call(0,0,70,0)
  }else if !active&&a.timer!=0{killTimer.Call(0,a.timer);a.timer=0}
 }
 func(a *app)invoke(index int,context string,now time.Time){
@@ -169,6 +169,7 @@ func(a *app)onEvent(e event,now time.Time){
 func(a *app)run(registration string)error{
  runtime.LockOSThread()
  defer runtime.UnlockOSThread()
+ raw,err:=openRawInput();if err!=nil{return err};defer closeRawInput(raw)
  var m message
  peekMessage.Call(uintptr(unsafe.Pointer(&m)),0,0,0,0)
  thread,_,_:=threadID.Call()
@@ -202,9 +203,14 @@ func(a *app)run(registration string)error{
    }
   case 0x0312:
    if m.WParam>=1&&m.WParam<=5&&m.WParam!=2&&a.keys[m.WParam-1].key!=0{a.invoke(int(m.WParam),"",now)}
+  case 0x00ff:
+   key,ok:=readRawKeyboard(m.LParam)
+   if ok&&relevantHoldKey(a.keys[1],key.VKey){
+    down:=hotkeyDown(a.keys[1])
+    if down!=a.holdDown{a.holdDown=down;a.report("",a.controller.hold("keyboard",down,now))}
+   }
+   user32.NewProc("DefWindowProcW").Call(m.Hwnd,uintptr(m.Message),m.WParam,m.LParam)
   case 0x0113:
-   down:=hotkeyDown(a.keys[1])
-   if down!=a.holdDown{a.holdDown=down;a.report("",a.controller.hold("keyboard",down,now))}
    a.report("",a.controller.tick(now))
   }
   a.refresh(now)

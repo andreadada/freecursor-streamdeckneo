@@ -107,3 +107,36 @@ func hotkeyDown(h hotkey)bool{
  if h.mods&8!=0 && !keyDown(0x5b) && !keyDown(0x5c){return false}
  return true
 }
+
+type rawDevice struct{Page,Usage uint16; Flags uint32; Target uintptr}
+func openRawInput()(uintptr,error){
+ h,_,e:=user32.NewProc("CreateWindowExW").Call(0,uintptr(unsafe.Pointer(wide("STATIC"))),0,0,0,0,0,0,^uintptr(2),0,0,0)
+ if h==0{return 0,fmt.Errorf("raw input window: %v",e)}
+ d:=rawDevice{1,6,0x100,h}
+ r,_,e:=user32.NewProc("RegisterRawInputDevices").Call(uintptr(unsafe.Pointer(&d)),1,unsafe.Sizeof(d))
+ if r==0{user32.NewProc("DestroyWindow").Call(h);return 0,fmt.Errorf("raw input registration: %v",e)}
+ return h,nil
+}
+func closeRawInput(h uintptr){
+ d:=rawDevice{1,6,1,0}
+ user32.NewProc("RegisterRawInputDevices").Call(uintptr(unsafe.Pointer(&d)),1,unsafe.Sizeof(d))
+ user32.NewProc("DestroyWindow").Call(h)
+}
+type rawHeader struct{Kind,Size uint32; Device,Param uintptr}
+type rawKeyboard struct{Make,Flags,Reserved,VKey uint16; Message,Extra uint32}
+func readRawKeyboard(handle uintptr)(rawKeyboard,bool){
+ var packet struct{Header rawHeader; Key rawKeyboard}
+ size:=uint32(unsafe.Sizeof(packet))
+ r,_,_:=user32.NewProc("GetRawInputData").Call(handle,0x10000003,uintptr(unsafe.Pointer(&packet)),uintptr(unsafe.Pointer(&size)),unsafe.Sizeof(packet.Header))
+ return packet.Key,r!=uintptr(0xffffffff)&&r>=unsafe.Sizeof(packet.Header)+unsafe.Sizeof(packet.Key)&&packet.Header.Kind==1
+}
+func relevantHoldKey(h hotkey,v uint16)bool{
+ if h==(hotkey{}){return false}
+ switch v {
+ case 0x12,0xa4,0xa5:return h.mods&1!=0
+ case 0x11,0xa2,0xa3:return h.mods&2!=0
+ case 0x10,0xa0,0xa1:return h.mods&4!=0
+ case 0x5b,0x5c:return h.mods&8!=0
+ }
+ return h.key!=0&&uintptr(v)==h.key
+}
