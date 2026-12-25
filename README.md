@@ -38,7 +38,7 @@ Each key has its own mode in the Stream Deck property inspector.
 | Taskbar | Toggle | Hide visible Explorer taskbars or restore those hidden by FreeCursor. |
 | Taskbar | Flash | Temporarily reveal taskbars already hidden by FreeCursor. |
 
-A solid cyan monitor indicates **LOCK**; a dimmed, dashed monitor indicates **PASS**. An amber lock indicates that the lock has been requested but FreeCursor is waiting for another application to release its cursor restriction.
+The monochrome cursor key uses a closed padlock for an active lock, an open padlock for pass-through, a clock for a pending lock, and a warning triangle when a restriction remains after unlock. The taskbar key uses a solid bar, dashed bar or clock to indicate visible, hidden or temporarily revealed.
 
 ### Keyboard shortcuts
 
@@ -64,7 +64,7 @@ Enable **Fullscreen focus handoff** in the property inspector to try a normal Wi
 
 ### Fullscreen indicator
 
-The Cursor Lock key displays **FULL** when the foreground window's client area covers its monitor (including borderless fullscreen), or **D3D** when the Windows shell reports exclusive Direct3D fullscreen. These are best-effort desktop signals, not game identification. **CLIP** means the latest desktop sample still found a restricted cursor even though FreeCursor does not request a lock. Status is refreshed on window notifications and explicit cursor actions, with two bounded follow-up samples. The indicator does not remove another application's restriction.
+Four corner marks indicate a fullscreen-sized foreground window (including borderless fullscreen); an additional small diamond indicates that the Windows shell reports exclusive Direct3D fullscreen. These are best-effort desktop signals, not game identification. A warning triangle means the latest desktop sample still found a restricted cursor even though FreeCursor does not request a lock. Status is refreshed on window notifications and explicit cursor actions, with two bounded follow-up samples. The indicator does not remove another application's restriction.
 
 ## Troubleshooting
 

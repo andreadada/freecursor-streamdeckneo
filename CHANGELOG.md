@@ -4,6 +4,13 @@
 
 - Expanded setup, architecture, troubleshooting and regression-testing documentation.
 
+## 1.0.9
+
+- Replace gradient and text-based images with flat monochrome symbols on pure black.
+- Preserve fullscreen and clip indicators using shapes rather than labels.
+- Remove animation frames and redraw only on state changes.
+- Fix a Windows compilation error in fullscreen detection.
+
 ## 1.0.8
 
 - Display fullscreen status and remaining cursor confinement on the Cursor Lock key.

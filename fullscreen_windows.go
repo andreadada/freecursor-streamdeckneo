@@ -44,8 +44,8 @@ func windowCoversMonitor(h, monitorHandle uintptr) bool {
 	m := monitor{Size:uint32(unsafe.Sizeof(monitor{}))}
 	ok, _, _ := monitorInfo.Call(monitorHandle,uintptr(unsafe.Pointer(&m)))
 	if ok == 0 { return false }
-	r, ok := clientScreenRect(h)
-	return ok && coversDisplay(r, m.Monitor)
+	r, valid := clientScreenRect(h)
+	return valid && coversDisplay(r, m.Monitor)
 }
 
 func (d nativeDesktop) status() desktopStatus {

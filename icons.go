@@ -1,37 +1,50 @@
 package main
 
-import (
- "encoding/base64"
- "fmt"
+import "encoding/base64"
+
+const (
+	pointerGlyph = `<path fill="#fff" d="M37 29v65l16-15 12 25 12-6-13-25h23z" stroke="#fff" stroke-width="3" stroke-linejoin="round"/>`
+	closedLockGlyph = `<rect x="83" y="81" width="31" height="28" rx="6" fill="#fff"/><path d="M89 82v-8a9.5 9.5 0 0 1 19 0v8" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="98.5" cy="94" r="3" fill="#000"/>`
+	openLockGlyph = `<rect x="83" y="81" width="31" height="28" rx="6" fill="#fff"/><path d="M89 82v-8a9.5 9.5 0 0 1 19 0" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round"/><circle cx="98.5" cy="94" r="3" fill="#000"/>`
+	pendingGlyph = `<circle cx="98" cy="92" r="16" stroke="#fff" stroke-width="5" fill="#000"/><path d="M98 82v10l7 4" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/>`
+	blockedGlyph = `<path d="M98 74l18 33H80z" fill="#fff" stroke="#fff" stroke-width="3" stroke-linejoin="round"/><path d="M98 85v10" stroke="#000" stroke-width="4" stroke-linecap="round"/><circle cx="98" cy="101" r="2" fill="#000"/>`
+	taskbarFrame = `<rect x="28" y="35" width="88" height="74" rx="10" stroke="#fff" stroke-width="7" fill="none"/>`
+	visibleBar = `<rect x="41" y="88" width="62" height="10" rx="5" fill="#fff"/>`
+	hiddenBar = `<path d="M43 93h58" stroke="#777" stroke-width="6" stroke-linecap="round" stroke-dasharray="7 9"/>`
+	flashBar = `<rect x="41" y="88" width="62" height="10" rx="5" fill="#fff"/><circle cx="111" cy="35" r="15" fill="#000" stroke="#fff" stroke-width="5"/><path d="M111 26v9l6 4" stroke="#fff" stroke-width="4" stroke-linecap="round" fill="none"/>`
+	fullscreenCorners = `<g fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"><path d="M18 37V18h19M107 18h19v19M126 107v19h-19M37 126H18v-19"/></g>`
+	exclusiveMarker = `<path d="M72 12l6 6-6 6-6-6z" fill="#fff"/>`
 )
 
 func icon(action, state string, phase int) string {
- return desktopIcon(action,state,phase,false,false)
+	return desktopIcon(action,state,phase,false,false)
 }
 
-func desktopIcon(action, state string, phase int, fullscreen, exclusiveHint bool) string {
- opacity, dash, label, top, bottom := "1", "", "LOCK", "#f0ffff", "#37c7f5"
- if state=="pass" || state=="hidden" {
-  opacity,dash,label,top,bottom="0.46",` stroke-dasharray="7 6"`,"PASS","#d4ecfa","#7095b2"
- }
- if state=="pending" {
-  top,bottom="#fff1cd","#e6a84d"
- }
- if state=="blocked" {label,top,bottom="CLIP","#fff1cd","#e6a84d"}
- if action=="taskbar" {
-  switch state {case "hidden":label="HIDDEN";case "flash":label="FLASH";default:label="VISIBLE"}
- }
- glow:=[]string{"0.28","0.16","0.08","0.0"}[phase]
- screen:=fmt.Sprintf(`<rect x="17" y="23" width="110" height="74" rx="14" fill="none" stroke="#38d7ff" stroke-width="12" opacity="%s"/><rect x="17" y="23" width="110" height="74" rx="14" fill="#10212e" fill-opacity=".26" stroke="url(#rim)" stroke-width="5"%s/><path d="M58 110H86M72 97V110" fill="none" stroke="url(#rim)" stroke-width="4" stroke-linecap="round"%s/>`,glow,dash,dash)
- if action=="taskbar" {
-  screen=fmt.Sprintf(`<rect x="17" y="23" width="110" height="74" rx="14" fill="none" stroke="url(#rim)" stroke-width="4"/><path d="M31 80H113" stroke="#38d7ff" stroke-width="14" opacity="%s" stroke-linecap="round"/><path d="M31 80H113" stroke="url(#rim)" stroke-width="7" stroke-linecap="round"%s/>`,glow,dash)
- }
- badge:=""
- if action=="cursor"&&fullscreen {
-  text:="FULL"
-  if exclusiveHint {text="D3D"}
-  badge=fmt.Sprintf(`<rect x="46" y="4" width="52" height="18" rx="8" fill="#be842e"/><text x="72" y="17" fill="#fff" text-anchor="middle" font-family="Arial,sans-serif" font-size="11" font-weight="700">%s</text>`,text)
- }
- svg:=fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><defs><linearGradient id="rim" x1="0" y1="0" x2="1" y2="1"><stop stop-color="%s"/><stop offset="1" stop-color="%s"/></linearGradient></defs><rect width="144" height="144" rx="22" fill="#080e17"/><g opacity="%s">%s<text x="72" y="130" fill="%s" text-anchor="middle" font-family="Arial,sans-serif" font-weight="600" font-size="12" letter-spacing="2">%s</text></g>%s</svg>`,top,bottom,opacity,screen,top,label,badge)
- return "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString([]byte(svg))
+// State is communicated by shape, not text, colour or an animated glow.
+// The phase argument remains for callers but no longer changes the image.
+func desktopIcon(action, state string, _ int, fullscreen, exclusiveHint bool) string {
+	var body string
+	switch action {
+	case "taskbar":
+		body = taskbarFrame
+		switch state {
+		case "hidden": body += hiddenBar
+		case "flash": body += flashBar
+		default: body += visibleBar
+		}
+	default:
+		body = pointerGlyph
+		switch state {
+		case "lock": body += closedLockGlyph
+		case "pending": body += pendingGlyph
+		case "blocked": body += blockedGlyph
+		default: body += openLockGlyph
+		}
+		if fullscreen {
+			body += fullscreenCorners
+			if exclusiveHint { body += exclusiveMarker }
+		}
+	}
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" width="144" height="144" viewBox="0 0 144 144"><rect width="144" height="144" fill="#000"/>` + body + `</svg>`
+	return "data:image/svg+xml;base64,"+base64.StdEncoding.EncodeToString([]byte(svg))
 }

@@ -60,7 +60,7 @@ The lock state is not persisted across process restarts. Only settings are store
 
 Standard shortcuts use `RegisterHotKey` with the no-repeat flag. Timed unlock normally uses `WM_INPUT` from Windows Raw Input. Matching key events cause a check of the configured combination through `GetAsyncKeyState`; the action runs on the transition from released to pressed. There is no periodic keyboard scan, global keyboard hook or input injection.
 
-There is a separate 70 ms Windows timer while cursor lock, timed unlock, taskbar flash or a button animation requires it. It checks cursor ownership and expiry deadlines and updates icons. This timer stops when there is no timed or active state to maintain. Deadline resolution and lock recovery are consequently not real-time guarantees.
+There is a separate 70 ms Windows timer while cursor lock, timed unlock, taskbar flash or a bounded diagnostic sample requires it. It checks cursor ownership and expiry deadlines. Button images are rendered only on state changes; there is no animation timer. This timer stops when there is no timed or active state to maintain. Deadline resolution and lock recovery are consequently not real-time guarantees.
 
 ## Optional fullscreen focus handoff
 
@@ -68,7 +68,7 @@ The global `focusHandoff` setting defaults to false. On the first timed unlock, 
 
 ## Fullscreen status
 
-The cursor key has independent mode and clip indicators. A **FULL** badge means a foreground client area covers the monitor; **D3D** is a stronger signal from the shell notification state, not a guarantee of how every renderer presents. **CLIP** means a desktop sample still shows a restriction while FreeCursor does not request one.
+The cursor key has independent mode and clip indicators. Four corner marks mean a foreground client area covers the monitor; an additional diamond indicates the shell's exclusive Direct3D state, not a guarantee of how every renderer presents. A warning triangle means a desktop sample still shows a restriction while FreeCursor does not request one.
 
 FreeCursor subscribes to out-of-context WinEvent foreground notifications and location notifications scoped to the current foreground window's thread. Events are coalesced into a message on the existing message loop. It samples desktop status on startup, relevant events and explicit actions, with two delayed samples after changes. There is no new periodic keyboard scan or injected hook. Not every exclusive-mode transition or clip change produces a Windows notification, so this is best-effort; status may update on a later relevant event. Logs report state transitions without window names or typed keys.
 

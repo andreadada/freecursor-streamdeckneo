@@ -25,12 +25,13 @@ func TestDesktopStatusIcons(t *testing.T) {
 	s.confined=false
 	if s.cursorState(false,false)!="pass"{t.Fatal("unconfined cursor should pass")}
 	for _,tc:=range []struct{state string; exclusive bool; want string}{
-		{"blocked",false,"FULL"},
-		{"pass",true,"D3D"},
+		{"blocked",false,fullscreenCorners},
+		{"pass",true,exclusiveMarker},
 	}{
 		image:=desktopIcon("cursor",tc.state,3,true,tc.exclusive)
 		body,err:=base64.StdEncoding.DecodeString(strings.TrimPrefix(image,"data:image/svg+xml;base64,"))
-		if err!=nil || !strings.Contains(string(body),">"+tc.want+"</text>"){t.Fatal("missing fullscreen marker")}
-		if tc.state=="blocked"&&!strings.Contains(string(body),">CLIP</text>"){t.Fatal("missing clip warning")}
+		if err!=nil || !strings.Contains(string(body),tc.want){t.Fatal("missing fullscreen marker")}
+		if strings.Contains(string(body),"<text") || strings.Contains(string(body),"linearGradient"){t.Fatal("icon must be text-free and flat")}
+		if tc.state=="blocked"&&!strings.Contains(string(body),blockedGlyph){t.Fatal("missing clip warning")}
 	}
 }

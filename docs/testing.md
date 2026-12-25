@@ -29,7 +29,7 @@ Test on a Windows machine with at least two displays and a physical Stream Deck.
 | Physical Hold | Lock is inverted while held; release restores the original intent. |
 | Timed unlock | One press releases an active lock for the selected duration; no need to hold. |
 | Repeated timed unlock | The deadline extends from the newest trigger. |
-| Fullscreen indicator | FULL appears for a fullscreen-sized foreground client area, D3D when Windows reports it; CLIP indicates a remaining restriction after unlock. |
+| Fullscreen indicator | Corner marks appear for a fullscreen-sized foreground client area, a diamond when Windows reports exclusive Direct3D fullscreen; a warning triangle indicates a remaining restriction after unlock. |
 | Optional focus handoff | With a visible secondary-monitor app, a remaining fullscreen clip triggers one activation request. Normal unlock, manual focus change and cancellation do not. Refused activation is logged. |
 | Modifier-only shortcut | A combination of modifiers triggers timed unlock if Raw Input is available. |
 | Shortcut validation | Duplicate or unavailable hotkeys produce an error; prior settings remain usable where possible. |

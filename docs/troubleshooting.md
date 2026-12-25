@@ -44,7 +44,7 @@ If the button changes state but the cursor stays confined, the foreground applic
 
 ## Fullscreen indicator and logs
 
-The Cursor Lock key shows FULL for a fullscreen-sized client area and D3D if the shell reports exclusive Direct3D fullscreen. A CLIP label indicates that the last status sample still found a restricted rectangle despite FreeCursor requesting no lock. Compare these labels in windowed, borderless and fullscreen modes. If the optional focus handoff fails, inspect the startup log for `Focus handoff` or `fullscreen focus handoff` messages and nearby `Desktop status` entries. Do not treat FULL as a guarantee of exclusive fullscreen.
+The Cursor Lock key shows four corner marks for a fullscreen-sized client area, with an additional diamond if the shell reports exclusive Direct3D fullscreen. A warning triangle indicates that the last status sample still found a restricted rectangle despite FreeCursor requesting no lock. Compare these symbols in windowed, borderless and fullscreen modes. If the optional focus handoff fails, inspect the startup log for `Focus handoff` or `fullscreen focus handoff` messages and nearby `Desktop status` entries. Do not treat the corner marks as a guarantee of exclusive fullscreen.
 
 ## Known limitations
 

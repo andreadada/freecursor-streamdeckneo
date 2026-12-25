@@ -27,7 +27,7 @@ type event struct{
   Global json.RawMessage `json:"global"`
  } `json:"payload"`
 }
-type keyContext struct{action,device,mode,last,state string; since time.Time}
+type keyContext struct{action,device,mode,last string}
 type app struct{
  socket *socket
  uuid string
@@ -129,9 +129,9 @@ func(a *app)updateDesktop(now time.Time, probe bool){
  if probe{a.statusProbes=2;a.statusProbeAt=now.Add(50*time.Millisecond)}
 }
 
-// Keep the timer alive only while a lock, deadline, diagnostic sample or animation needs it.
+// Keep the timer alive only while a lock, deadline or diagnostic sample needs it.
 // Keyboard input is handled separately by Windows messages.
-func(a *app)refresh(now time.Time){
+func(a *app)refresh(_ time.Time){
  active:=!a.unlockUntil.IsZero()||a.controller.wantLock()||a.controller.owned!=nil||!a.controller.flashUntil.IsZero()||!a.statusProbeAt.IsZero()
  for id,k:=range a.actions {
   action,state:="cursor","pass"
@@ -142,16 +142,12 @@ func(a *app)refresh(now time.Time){
    if len(a.controller.hidden)>0{state="hidden"}
    if !a.controller.flashUntil.IsZero(){state="flash"}
   }
-  if k.state!=state{k.state=state;k.since=now}
-  phase:=int(now.Sub(k.since)/(70*time.Millisecond))
-  if phase>3{phase=3}
-  if phase<3{active=true}
   full:=action=="cursor"&&a.desktop.fullscreen
   d3d:=full&&a.desktop.exclusiveHint
-  frame:=fmt.Sprintf("%s:%s:%d:%t:%t",action,state,phase,full,d3d)
+  frame:=fmt.Sprintf("%s:%s:%t:%t",action,state,full,d3d)
   if k.last!=frame{
    k.last=frame
-   a.emit("setImage",id,map[string]any{"image":desktopIcon(action,state,phase,full,d3d),"target":0})
+   a.emit("setImage",id,map[string]any{"image":desktopIcon(action,state,0,full,d3d),"target":0})
   }
  }
  if active&&a.timer==0{
@@ -313,7 +309,7 @@ func start()error{
   return nil
  }
  if *port<=0||*port>65535||*uuid==""||*register==""{return fmt.Errorf("missing Stream Deck launch arguments")}
- log.Print("FreeCursor 1.0.8 starting")
+ log.Print("FreeCursor 1.0.9 starting")
  s,err:=connectWithRetry(*port);if err!=nil{return err}
  defer s.close()
  a:=app{socket:s,uuid:*uuid,controller:newController(d),config:defaults(),actions:map[string]*keyContext{}}
