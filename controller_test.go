@@ -37,15 +37,50 @@ func TestHoldAndMultipleKeys(t *testing.T){
  check(t,c.hold("key1",true,n));if d.current!=d.primary{t.Fatal("hold did not lock")}
  check(t,c.hold("key1",false,n));if d.current!=d.full{t.Fatal("hold did not release")}
 }
+func TestToggleRecoversAfterWindowsRelease(t *testing.T){
+ c,d,n:=setup();check(t,c.toggle(n))
+ for i:=1;i<=5;i++{
+  d.current=d.full
+  check(t,c.tick(n.Add(time.Duration(i)*100*time.Millisecond)))
+  if !c.wantLock()||c.owned==nil||d.current!=d.primary{t.Fatal("toggle lost after Windows released cursor")}
+ }
+ check(t,c.toggle(n.Add(time.Second)))
+ check(t,c.tick(n.Add(2*time.Second)))
+ if c.wantLock()||c.owned!=nil||d.current!=d.full{t.Fatal("PASS did not persist")}
+}
 func TestExternalClip(t *testing.T){
  c,d,n:=setup();foreign:=rect{100,100,300,300};d.current=foreign
- if c.toggle(n)==nil||d.current!=foreign{t.Fatal("overrode another application")}
- d.current=d.full;check(t,c.toggle(n));d.current=foreign
- check(t,c.tick(n));check(t,c.reset());if d.current!=foreign{t.Fatal("released another application's clip")}
+ check(t,c.toggle(n))
+ if !c.wantLock()||c.owned!=nil||d.current!=foreign{t.Fatal("overrode another application or lost intent")}
+ d.current=d.full
+ check(t,c.tick(n.Add(300*time.Millisecond)))
+ if d.current!=d.primary||c.owned==nil{t.Fatal("did not resume after external clip ended")}
+ d.current=foreign
+ check(t,c.tick(n.Add(time.Second)))
+ if !c.wantLock()||c.owned!=nil||d.current!=foreign{t.Fatal("foreign clip overwritten")}
+ check(t,c.reset());if d.current!=foreign{t.Fatal("released another application's clip")}
+ d.current=d.full
+ check(t,c.tick(n.Add(2*time.Second)))
+ if c.wantLock()||d.current!=d.full{t.Fatal("reset allowed reacquisition")}
+}
+func TestCancelWhileWaiting(t *testing.T){
+ c,d,n:=setup();foreign:=rect{100,100,300,300};d.current=foreign
+ check(t,c.toggle(n));check(t,c.toggle(n.Add(time.Millisecond)))
+ if c.wantLock()||d.current!=foreign{t.Fatal("toggle did not cancel pending lock")}
+ d.current=d.full;check(t,c.tick(n.Add(time.Second)))
+ if d.current!=d.full{t.Fatal("cancelled lock resumed")}
+}
+func TestHoldRecoversAndReleases(t *testing.T){
+ c,d,n:=setup();check(t,c.hold("key",true,n))
+ d.current=d.full;check(t,c.tick(n.Add(time.Millisecond)))
+ if d.current!=d.primary||!c.holds["key"]{t.Fatal("hold lost on Windows release")}
+ check(t,c.hold("key",false,n.Add(2*time.Millisecond)))
+ if c.wantLock()||d.current!=d.full{t.Fatal("hold did not release")}
 }
 func TestDisplayChange(t *testing.T){
  c,d,n:=setup();check(t,c.toggle(n));d.primary=rect{0,0,1280,720}
- check(t,c.tick(n.Add(time.Second)));if d.current!=d.full||c.owned!=nil{t.Fatal("not released on monitor change")}
+ check(t,c.tick(n.Add(time.Second)))
+ if d.current!=d.primary||c.owned==nil||!c.wantLock(){t.Fatal("did not adapt lock on monitor change")}
 }
 func TestTaskbarFlashAndReset(t *testing.T){
  c,d,n:=setup();b:=bar{1,1,"primary"};other:=bar{3,1,"other"}
@@ -67,8 +102,8 @@ func TestHotkeys(t *testing.T){
  if h,err:=parseHotkey("");err!=nil||h.key!=0{t.Fatal("disabled shortcut failed")}
 }
 func TestIcons(t *testing.T){
- for _,state:=range []string{"pass","lock","visible","hidden","flash"}{
-  action:="cursor";if state!="pass"&&state!="lock"{action="taskbar"}
+ for _,state:=range []string{"pass","lock","pending","visible","hidden","flash"}{
+  action:="cursor";if state!="pass"&&state!="lock"&&state!="pending"{action="taskbar"}
   for phase:=0;phase<=3;phase++{
    data,err:=base64.StdEncoding.DecodeString(strings.TrimPrefix(icon(action,state,phase),"data:image/svg+xml;base64,"));check(t,err)
    var svg struct{XMLName xml.Name};check(t,xml.Unmarshal(data,&svg))

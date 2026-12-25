@@ -87,11 +87,14 @@ func modeFor(action string,raw json.RawMessage)string{
  return "toggle"
 }
 func(a *app)refresh(now time.Time){
- active:=a.controller.owned!=nil||len(a.controller.holds)>0||!a.controller.flashUntil.IsZero()
+ active:=a.controller.wantLock()||a.controller.owned!=nil||a.controller.holds["keyboard"]||!a.controller.flashUntil.IsZero()
  for id,k:=range a.actions {
   action,state:="cursor","pass"
   if k.action==cursorAction {
-   if a.controller.owned!=nil{state="lock"}
+   if a.controller.wantLock(){
+    state="lock"
+    if a.controller.owned==nil{state="pending"}
+   }
   }else{
    action,state="taskbar","visible"
    if len(a.controller.hidden)>0{state="hidden"}

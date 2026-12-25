@@ -23,28 +23,13 @@ type controller struct {
  hidden map[bar]bool
  flashUntil time.Time
  displayCheck time.Time
+ retryAfter time.Time
 }
 func newController(d desktop) *controller {
  return &controller{desk:d, holds:map[string]bool{}, hidden:map[bar]bool{}}
 }
-func (c *controller) observe(now time.Time) error {
- if c.owned == nil { return nil }
- current, err := c.desk.clipRect()
- if err != nil { return err }
- if current != *c.owned {
-  c.owned=nil; c.base=false; clear(c.holds)
-  return nil
- }
- if !now.Before(c.displayCheck) {
-  c.displayCheck=now.Add(time.Second)
-  primary, _, err := c.desk.bounds()
-  if err != nil { return err }
-  if primary != *c.owned {
-   if err=c.releaseCursor(); err!=nil { return err }
-   c.base=false; clear(c.holds)
-  }
- }
- return nil
+func (c *controller) wantLock() bool {
+ return c.base != (len(c.holds)>0)
 }
 func (c *controller) releaseCursor() error {
  if c.owned == nil { return nil }
@@ -56,31 +41,48 @@ func (c *controller) releaseCursor() error {
  c.owned=nil
  return nil
 }
-func (c *controller) syncCursor(now time.Time) error {
- want:=c.base != (len(c.holds)>0)
- if !want { return c.releaseCursor() }
- if c.owned!=nil { return nil }
- primary, full, err := c.desk.bounds()
- if err!=nil { return err }
- current, err:=c.desk.clipRect()
- if err!=nil { return err }
- if current!=full {
-  c.base=false;clear(c.holds)
-  return fmt.Errorf("cursor already confined by another application")
+func (c *controller) syncCursor(now time.Time) (err error) {
+ if !c.wantLock() { return c.releaseCursor() }
+ if now.Before(c.retryAfter) { return nil }
+ defer func(){if err!=nil{c.retryAfter=now.Add(time.Second)}}()
+ if c.owned!=nil {
+  current,err:=c.desk.clipRect()
+  if err!=nil{return err}
+  if current!=*c.owned {
+   c.owned=nil
+  }else if now.Before(c.displayCheck) {
+   return nil
+  }else{
+   primary,_,err:=c.desk.bounds()
+   if err!=nil{return err}
+   c.displayCheck=now.Add(time.Second)
+   if primary==*c.owned{return nil}
+   if err=c.releaseCursor();err!=nil{return err}
+  }
  }
- if err=c.desk.clip(&primary);err!=nil {c.base=false;clear(c.holds);return err}
+ primary,full,err:=c.desk.bounds()
+ if err!=nil{return err}
+ current,err:=c.desk.clipRect()
+ if err!=nil{return err}
+ if current!=full {
+  c.retryAfter=now.Add(250*time.Millisecond)
+  return nil
+ }
+ if err=c.desk.clip(&primary);err!=nil{return err}
  c.owned=&primary
+ c.retryAfter=time.Time{}
  c.displayCheck=now.Add(time.Second)
  return nil
 }
 func (c *controller) toggle(now time.Time) error {
- if err:=c.observe(now);err!=nil{return err}
  c.base=!c.base
+ c.retryAfter=time.Time{}
  return c.syncCursor(now)
 }
 func (c *controller) hold(id string, down bool, now time.Time) error {
- if err:=c.observe(now);err!=nil{return err}
+ if c.holds[id]==down{return nil}
  if down { c.holds[id]=true } else { delete(c.holds,id) }
+ c.retryAfter=time.Time{}
  return c.syncCursor(now)
 }
 func (c *controller) pruneBars() {
@@ -117,7 +119,7 @@ func (c *controller) restoreBars() error {
  return nil
 }
 func (c *controller) tick(now time.Time) error {
- err:=c.observe(now)
+ err:=c.syncCursor(now)
  if !c.flashUntil.IsZero() && !now.Before(c.flashUntil) {
   c.flashUntil=time.Time{}
   c.pruneBars()
@@ -126,7 +128,7 @@ func (c *controller) tick(now time.Time) error {
  return err
 }
 func (c *controller) reset() error {
- c.base=false;clear(c.holds)
+ c.base=false;clear(c.holds);c.retryAfter=time.Time{}
  err:=c.releaseCursor()
  barsErr:=c.restoreBars()
  if err!=nil{return err};return barsErr

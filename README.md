@@ -8,7 +8,7 @@ Native Windows 11 Stream Deck plugin. One hidden executable, no Python, Node.js 
 2. Extract the artifact and double-click the `.streamDeckPlugin` file.
 3. Add **FreeCursor → Cursor Lock** or **Taskbar** to a key. Choose Toggle, Hold or Flash in the property inspector.
 
-**LOCK** shows a bright solid monitor; **PASS** is dimmed and dashed. Icons pulse briefly when their state changes, rather than animating continuously.
+**LOCK** shows a bright solid monitor; **PASS** is dimmed and dashed. Toggle persists across normal clicks and focus changes. If another application confines the cursor, LOCK turns amber and resumes automatically when that application releases it. Icons pulse briefly when their state changes.
 
 | Keyboard shortcut (editable in Stream Deck) | Action |
 | --- | --- |

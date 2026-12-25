@@ -10,6 +10,9 @@ func icon(action, state string, phase int) string {
  if state=="pass" || state=="hidden" {
   opacity,dash,label,top,bottom="0.46",` stroke-dasharray="7 6"`,"PASS","#d4ecfa","#7095b2"
  }
+ if state=="pending" {
+  top,bottom="#fff1cd","#e6a84d"
+ }
  if action=="taskbar" {
   switch state {case "hidden":label="HIDDEN";case "flash":label="FLASH";default:label="VISIBLE"}
  }
